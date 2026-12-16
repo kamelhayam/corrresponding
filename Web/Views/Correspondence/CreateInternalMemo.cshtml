@@ -1,0 +1,192 @@
+﻿@using System.Globalization
+@using Domain.Entities
+@using Domain.Enums
+@model Correspondence
+@{
+    var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var activeLang = !string.IsNullOrWhiteSpace(langParam) ? langParam : (culture is "en" or "fr" ? culture : "ar");
+    var isRtl = activeLang == "ar";
+
+    var isCircular = Model.Direction == CorrespondenceDirection.Circular || Model.DocumentType == DiplomaticDocumentType.Circular;
+    ViewData["Title"] = isCircular
+        ? (isRtl ? "إنشاء تعميم / منشور" : "Create Circular")
+        : (isRtl ? "إنشاء مذكرة داخلية" : "Create Internal Memo");
+}
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">
+            @(isCircular
+                        ? (isRtl ? "إنشاء تعميم / منشور داخلي" : "Create Internal Circular")
+                        : (isRtl ? "إنشاء مذكرة داخلية" : "Create Internal Memo"))
+        </h4>
+        <div class="text-muted small">
+            @(isRtl ? "توجيه المذكرات والتعاميم الداخلية بين الإدارات والموظفين مع تتبع الاعتماد والمرفقات" : "Dispatch internal memos and circulars across departments and staff with approval and attachment tracking")
+        </div>
+    </div>
+
+    <div class="d-flex gap-2">
+        <a asp-controller="Correspondence" asp-action="MyInbox" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-person-check me-1"></i>
+            @(isRtl ? "صندوقي" : "My Inbox")
+        </a>
+        <a asp-controller="Correspondence" asp-action="Index" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-journal-text me-1"></i>
+            @(isRtl ? "السجل" : "Registry")
+        </a>
+    </div>
+</div>
+
+<form asp-controller="Correspondence" asp-action="CreateInternalMemo" method="post" enctype="multipart/form-data">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="ParentCorrespondenceId" />
+
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-3"></div>
+
+    <div class="row g-4">
+        <!-- Main Content Column (8 cols) -->
+        <div class="col-12 col-xl-8">
+            <div class="dip-card p-3 p-md-4 mb-4">
+                <h6 class="fw-bold border-bottom pb-2 mb-3">
+                    <i class="bi bi-file-earmark-text me-1"></i>
+                    @(isRtl ? "بيانات ومحتوى المذكرة / التعميم" : "Memo / Circular Content")
+                </h6>
+
+                <div class="row g-3">
+                    <div class="col-sm-4">
+                        <label asp-for="Direction" class="form-label small fw-semibold">@(isRtl ? "الاتجاه" : "Direction")</label>
+                        <select asp-for="Direction" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<CorrespondenceDirection>()"></select>
+                    </div>
+
+                    <div class="col-sm-4">
+                        <label asp-for="DocumentType" class="form-label small fw-semibold">@(isRtl ? "نوع الوثيقة" : "Document Type")</label>
+                        <select asp-for="DocumentType" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<DiplomaticDocumentType>()"></select>
+                    </div>
+
+                    <div class="col-sm-4">
+                        <label asp-for="Language" class="form-label small fw-semibold">@(isRtl ? "لغة التحرير" : "Language")</label>
+                        <select asp-for="Language" class="form-select form-select-sm">
+                            <option value="ar">@(isRtl ? "العربية (AR)" : "Arabic (AR)")</option>
+                            <option value="en">@(isRtl ? "الإنجليزية (EN)" : "English (EN)")</option>
+                            <option value="fr">@(isRtl ? "الفرنسية (FR)" : "French (FR)")</option>
+                        </select>
+                    </div>
+
+                    <div class="col-12">
+                        <label asp-for="SubjectAr" class="form-label small fw-semibold">
+                            @(isRtl ? "الموضوع (بالعربية)" : "Subject (Arabic)") <span class="text-danger">*</span>
+                        </label>
+                        <input asp-for="SubjectAr" class="form-control form-control-sm" required />
+                        <span asp-validation-for="SubjectAr" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-sm-6">
+                        <label asp-for="SubjectEn" class="form-label small fw-semibold">@(isRtl ? "الموضوع (بالإنجليزية)" : "Subject (English)")</label>
+                        <input asp-for="SubjectEn" class="form-control form-control-sm" />
+                    </div>
+
+                    <div class="col-sm-6">
+                        <label asp-for="SubjectFr" class="form-label small fw-semibold">@(isRtl ? "الموضوع (بالفرنسية)" : "Subject (French)")</label>
+                        <input asp-for="SubjectFr" class="form-control form-control-sm" />
+                    </div>
+
+                    <div class="col-12">
+                        <label asp-for="Summary" class="form-label small fw-semibold">@(isRtl ? "ملخص تنفيذي" : "Summary")</label>
+                        <textarea asp-for="Summary" rows="2" class="form-control form-control-sm"></textarea>
+                    </div>
+
+                    <div class="col-12">
+                        <label asp-for="BodyHtml" class="form-label small fw-semibold">@(isRtl ? "نص المذكرة / التعميم" : "Body Content")</label>
+                        <textarea asp-for="BodyHtml" rows="6" class="form-control form-control-sm" placeholder="@(isRtl ? "اكتب نص المذكرة أو التعميم..." : "Enter memo or circular body text...")"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Attachments Card -->
+            <div class="dip-card p-3 p-md-4">
+                <h6 class="fw-bold border-bottom pb-2 mb-3">
+                    <i class="bi bi-paperclip me-1"></i>
+                    @(isRtl ? "المرفقات" : "Attachments")
+                </h6>
+                <label class="form-label small">@(isRtl ? "إرفاق ملفات داعمة" : "Attach Supporting Files")</label>
+                <input type="file" name="files" multiple class="form-control form-control-sm" />
+            </div>
+        </div>
+
+        <!-- Routing, Classification & Submit Column (4 cols) -->
+        <div class="col-12 col-xl-4">
+            <div class="dip-card p-3 p-md-4 mb-4">
+                <h6 class="fw-bold border-bottom pb-2 mb-3">
+                    <i class="bi bi-signpost-split me-1"></i>
+                    @(isRtl ? "التوجيه والتصنيف" : "Routing & Classification")
+                </h6>
+
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label asp-for="Classification" class="form-label small fw-semibold">@(isRtl ? "درجة السرية" : "Classification")</label>
+                        <select asp-for="Classification" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<SecurityClassification>()"></select>
+                    </div>
+
+                    <div class="col-sm-6">
+                        <label asp-for="Priority" class="form-label small fw-semibold">@(isRtl ? "الأولوية" : "Priority")</label>
+                        <select asp-for="Priority" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<PriorityLevel>()"></select>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">@(isRtl ? "أرقام الإدارات المستهدفة (مفصولة بفاصلة)" : "Target Dept IDs (comma-separated)")</label>
+                        <input type="text" name="targetDepartmentIdsCsv" class="form-control form-control-sm" placeholder="101, 102, 105" />
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">@(isRtl ? "أرقام الموظفين المستهدفين (مفصولة بفاصلة)" : "Target Emp Codes (comma-separated)")</label>
+                        <input type="text" name="targetEmpCodesCsv" class="form-control form-control-sm" placeholder="1002, 1005" />
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">@(isRtl ? "نوع الإجراء المطلوب" : "Action Type")</label>
+                        <select name="actionType" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<RoutingActionType>()"></select>
+                    </div>
+
+                    <div class="col-12">
+                        <label asp-for="DueDate" class="form-label small fw-semibold">@(isRtl ? "موعد الاستحقاق (SLA)" : "Due Date")</label>
+                        <input asp-for="DueDate" type="date" class="form-control form-control-sm" />
+                    </div>
+
+                    <div class="col-12">
+                        <label asp-for="HandlingCaveats" class="form-label small fw-semibold">@(isRtl ? "تعليمات التداول" : "Handling Caveats")</label>
+                        <input asp-for="HandlingCaveats" class="form-control form-control-sm" placeholder="@(isRtl ? "مثال: للعلم الداخلي فقط" : "e.g. Internal use only")" />
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">@(isRtl ? "تعليمات التوجيه" : "Instructions")</label>
+                        <textarea name="instructions" rows="2" class="form-control form-control-sm"></textarea>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input type="checkbox" name="requiresDirectorApproval" value="true" class="form-check-input" id="requiresDirectorApproval" />
+                            <label class="form-check-label small" for="requiresDirectorApproval">
+                                @(isRtl ? "تتطلب اعتماد المدير / القيادة" : "Requires Director Approval")
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-grid gap-2">
+                <button type="submit" class="btn btn-primary fw-semibold">
+                    <i class="bi bi-send me-1"></i>
+                    @(isRtl ? "إرسال وحفظ المعاملة" : "Send & Register")
+                </button>
+                <a asp-controller="Correspondence" asp-action="Index" class="btn btn-outline-secondary">
+                    @(isRtl ? "إلغاء" : "Cancel")
+                </a>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

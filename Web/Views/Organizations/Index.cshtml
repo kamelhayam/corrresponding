@@ -1,0 +1,170 @@
+﻿@using System.Globalization
+@using Domain.Entities
+@using Domain.Enums
+@model IEnumerable<ExternalOrganization>
+@{
+    var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var activeLang = !string.IsNullOrWhiteSpace(langParam) ? langParam : (culture is "en" or "fr" ? culture : "ar");
+    var isRtl = activeLang == "ar";
+
+    ViewData["Title"] = isRtl ? "دليل الجهات والبعثات" : "Organizations Directory";
+
+    var items = Model?.ToList() ?? new List<ExternalOrganization>();
+    var selectedCategory = ViewBag.Category as OrganizationCategory?;
+    var searchTerm = ViewBag.Search as string ?? string.Empty;
+    var includeInactive = ViewBag.IncludeInactive as bool? ?? false;
+}
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">
+            @(isRtl ? "دليل الجهات والبعثات الدبلوماسية" : "Organizations & Missions Directory")
+        </h4>
+        <div class="text-muted small">
+            @(isRtl ? "إدارة الوزارات والسفارات والمنظمات والجهات الخارجية المرتبطة بالمراسلات" : "Manage ministries, embassies, missions, and external entities linked to correspondence")
+        </div>
+    </div>
+
+    <button type="button" class="btn btn-primary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addOrganizationModal">
+        <i class="bi bi-building-add me-1"></i>
+        @(isRtl ? "إضافة جهة جديدة" : "Add Organization")
+    </button>
+</div>
+
+<!-- Filter Bar -->
+<div class="dip-card p-3 mb-4">
+    <form method="get" asp-controller="Organizations" asp-action="Index" class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small mb-1">@(isRtl ? "بحث بالاسم" : "Search Name")</label>
+            <input type="text" name="search" value="@searchTerm" class="form-control form-control-sm"
+                   placeholder="@(isRtl ? "عربي، إنجليزي، أو فرنسي..." : "Arabic, English, or French...")" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small mb-1">@(isRtl ? "التصنيف" : "Category")</label>
+            <select name="category" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<OrganizationCategory>()">
+                <option value="">@(isRtl ? "الكل" : "All Categories")</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-dark flex-grow-1">
+                <i class="bi bi-search me-1"></i>@(isRtl ? "تصفية" : "Filter")
+            </button>
+            <a asp-controller="Organizations" asp-action="Index" class="btn btn-sm btn-outline-secondary">
+                @(isRtl ? "إعادة" : "Reset")
+            </a>
+        </div>
+        <div class="col-12">
+            <div class="form-check">
+                <input type="checkbox" name="includeInactive" value="true" checked="@includeInactive" class="form-check-input" id="includeInactive" />
+                <label class="form-check-label small" for="includeInactive">
+                    @(isRtl ? "إظهار الجهات غير النشطة" : "Include inactive organizations")
+                </label>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Organizations Table -->
+<div class="dip-card p-3">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>@(isRtl ? "اسم الجهة" : "Organization Name")</th>
+                    <th>@(isRtl ? "الاسم البديل" : "Secondary Name")</th>
+                    <th>@(isRtl ? "التصنيف" : "Category")</th>
+                    <th>@(isRtl ? "الحالة" : "Status")</th>
+                    <th class="text-end">@(isRtl ? "إجراء" : "Action")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (items.Count > 0)
+                {
+                    foreach (var org in items)
+                    {
+                        var primaryName = activeLang switch
+                        {
+                            "en" => !string.IsNullOrWhiteSpace(org.NameEn) ? org.NameEn : org.NameAr,
+                            "fr" => !string.IsNullOrWhiteSpace(org.NameFr) ? org.NameFr : org.NameAr,
+                            _ => org.NameAr
+                        };
+
+                        var secondaryName = activeLang == "ar"
+                        ? (org.NameEn ?? org.NameFr ?? "—")
+                        : org.NameAr;
+
+                        <tr>
+                            <td class="fw-semibold">@primaryName</td>
+                            <td class="text-muted small">@secondaryName</td>
+                            <td><span class="badge bg-light text-dark border">@org.Category</span></td>
+                            <td>
+                                @if (org.IsActive)
+                                {
+                                    <span class="badge bg-success">@(isRtl ? "نشط" : "Active")</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">@(isRtl ? "غير نشط" : "Inactive")</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <form asp-controller="Organizations" asp-action="ToggleActive" asp-route-id="@org.Id" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                        @(org.IsActive ? (isRtl ? "تعطيل" : "Disable") : (isRtl ? "تفعيل" : "Enable"))
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">
+                            @(isRtl ? "لا توجد جهات مسجلة مطابقة للبحث." : "No matching organizations found.")
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Add Organization Modal -->
+<div class="modal fade" id="addOrganizationModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-controller="Organizations" asp-action="Create" method="post">
+                @Html.AntiForgeryToken()
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold">@(isRtl ? "إضافة جهة خارجية جديدة" : "Add External Organization")</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">@(isRtl ? "الاسم (عربي)" : "Name (Arabic)") <span class="text-danger">*</span></label>
+                        <input type="text" name="NameAr" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">@(isRtl ? "الاسم (إنجليزي)" : "Name (English)")</label>
+                        <input type="text" name="NameEn" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">@(isRtl ? "الاسم (فرنسي)" : "Name (French)")</label>
+                        <input type="text" name="NameFr" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">@(isRtl ? "التصنيف" : "Category")</label>
+                        <select name="Category" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<OrganizationCategory>()"></select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">@(isRtl ? "إلغاء" : "Cancel")</button>
+                    <button type="submit" class="btn btn-sm btn-primary fw-semibold">@(isRtl ? "حفظ" : "Save")</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

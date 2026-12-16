@@ -1,0 +1,98 @@
+﻿@model Domain.Entities.Correspondence
+@using Domain.Entities
+@using Domain.Enums
+@{
+    var orgs = ViewBag.Organizations as IEnumerable<ExternalOrganization> ?? Enumerable.Empty<ExternalOrganization>();
+    ViewData["Title"] = "تسجيل وارد خارجي";
+}
+
+<div class="container py-3" dir="rtl">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="mb-0">@ViewData["Title"]</h4>
+        <a asp-action="Index" class="btn btn-outline-secondary">رجوع للسجل</a>
+    </div>
+
+    <form asp-action="CreateIncoming" method="post" class="row g-3">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+        <div class="col-md-4">
+            <label asp-for="DocumentType" class="form-label">نوع الوثيقة الدبلوماسية</label>
+            <select asp-for="DocumentType" class="form-select" asp-items="Html.GetEnumSelectList<DiplomaticDocumentType>()"></select>
+        </div>
+
+        <div class="col-md-4">
+            <label asp-for="Classification" class="form-label">درجة السرية</label>
+            <select asp-for="Classification" class="form-select" asp-items="Html.GetEnumSelectList<SecurityClassification>()"></select>
+        </div>
+
+        <div class="col-md-4">
+            <label asp-for="Priority" class="form-label">الأولوية</label>
+            <select asp-for="Priority" class="form-select" asp-items="Html.GetEnumSelectList<PriorityLevel>()"></select>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="ExternalOrganizationId" class="form-label">الجهة الخارجية (سفارة / وزارة / منظمة)</label>
+            <select asp-for="ExternalOrganizationId" class="form-select">
+                <option value="">-- اختر الجهة --</option>
+                @foreach (var org in orgs)
+                {
+                    <option value="@org.Id">
+                        @org.NameAr @(string.IsNullOrWhiteSpace(org.NameEn) ? "" : $"({org.NameEn})")
+                    </option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-3">
+            <label asp-for="ExternalReferenceNumber" class="form-label">رقم خطاب الجهة</label>
+            <input asp-for="ExternalReferenceNumber" class="form-control" />
+        </div>
+
+        <div class="col-md-3">
+            <label asp-for="ExternalLetterDate" class="form-label">تاريخ خطاب الجهة</label>
+            <input asp-for="ExternalLetterDate" type="date" class="form-control" />
+        </div>
+
+        <div class="col-12">
+            <label asp-for="SubjectAr" class="form-label">الموضوع (عربي)</label>
+            <input asp-for="SubjectAr" class="form-control" required />
+            <span asp-validation-for="SubjectAr" class="text-danger"></span>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="SubjectEn" class="form-label">الموضوع (إنجليزي)</label>
+            <input asp-for="SubjectEn" class="form-control" />
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="SubjectFr" class="form-label">الموضوع (فرنسي)</label>
+            <input asp-for="SubjectFr" class="form-control" />
+        </div>
+
+        <div class="col-md-4">
+            <label for="targetDepartmentId" class="form-label">رقم الإدارة المستلمة</label>
+            <input id="targetDepartmentId" type="number" name="targetDepartmentId" class="form-control" value="1" required />
+        </div>
+
+        <div class="col-md-4">
+            <label for="targetEmpCode" class="form-label">كود الموظف المختص (اختياري)</label>
+            <input id="targetEmpCode" type="number" name="targetEmpCode" class="form-control" />
+        </div>
+
+        <div class="col-md-4">
+            <label asp-for="DueDate" class="form-label">موعد الإنجاز</label>
+            <input asp-for="DueDate" type="date" class="form-control" />
+        </div>
+
+        <div class="col-12">
+            <label for="initialInstructions" class="form-label">توجيهات القيد الأولية</label>
+            <textarea id="initialInstructions" name="initialInstructions" rows="2" class="form-control"></textarea>
+        </div>
+
+        <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-success">حفظ وقيد المعاملة</button>
+            <a asp-action="Index" class="btn btn-secondary">إلغاء</a>
+        </div>
+    </form>
+</div>

@@ -1,0 +1,89 @@
+﻿@using System.Globalization
+@using Domain.Entities
+@model IEnumerable<Correspondence>
+@{
+    var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var activeLang = !string.IsNullOrWhiteSpace(langParam) ? langParam : (culture is "en" or "fr" ? culture : "ar");
+    var isRtl = activeLang == "ar";
+
+    ViewData["Title"] = isRtl ? "لوحة القيادة" : "Dashboard";
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="dip-card p-3">
+            <div class="small text-muted">@(isRtl ? "إجمالي المراسلات" : "Total Correspondences")</div>
+            <div class="fs-3 fw-bold">@(ViewBag.TotalCount ?? 0)</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="dip-card p-3">
+            <div class="small text-muted">@(isRtl ? "بانتظار الاعتماد" : "Pending Approval")</div>
+            <div class="fs-3 fw-bold">@(ViewBag.PendingApprovalCount ?? 0)</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="dip-card p-3">
+            <div class="small text-muted">@(isRtl ? "عاجلة قيد المتابعة" : "Urgent Open")</div>
+            <div class="fs-3 fw-bold">@(ViewBag.UrgentOpenCount ?? 0)</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="dip-card p-3">
+            <div class="small text-muted">@(isRtl ? "تم إرسالها / صادر" : "Dispatched")</div>
+            <div class="fs-3 fw-bold">@(ViewBag.DispatchedCount ?? 0)</div>
+        </div>
+    </div>
+</div>
+
+<div class="dip-card p-3">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0 fw-bold">@(isRtl ? "أحدث المراسلات" : "Recent Correspondences")</h5>
+        <a asp-controller="Correspondence" asp-action="Index" class="btn btn-sm btn-outline-primary">
+            @(isRtl ? "عرض الكل" : "View All")
+        </a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@(isRtl ? "الرقم المرجعي" : "Reference")</th>
+                    <th>@(isRtl ? "الموضوع" : "Subject")</th>
+                    <th>@(isRtl ? "الحالة" : "Status")</th>
+                    <th>@(isRtl ? "التاريخ" : "Created")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model != null && Model.Any())
+                {
+                    foreach (var item in Model)
+                    {
+                        var displaySubject = activeLang switch
+                        {
+                            "en" => !string.IsNullOrWhiteSpace(item.SubjectEn) ? item.SubjectEn
+                            : !string.IsNullOrWhiteSpace(item.SubjectAr) ? item.SubjectAr
+                            : item.SubjectFr,
+                            "fr" => !string.IsNullOrWhiteSpace(item.SubjectFr) ? item.SubjectFr
+                            : !string.IsNullOrWhiteSpace(item.SubjectAr) ? item.SubjectAr
+                            : item.SubjectEn,
+                            _ => !string.IsNullOrWhiteSpace(item.SubjectAr) ? item.SubjectAr
+                            : !string.IsNullOrWhiteSpace(item.SubjectEn) ? item.SubjectEn
+                            : item.SubjectFr
+                        };
+
+                        <tr>
+                            <td>@(string.IsNullOrWhiteSpace(item.ReferenceNumber) ? item.Id.ToString() : item.ReferenceNumber)</td>
+                            <td>@displaySubject</td>
+                            <td>@item.Status</td>
+                            <td>@item.CreatedAt.ToString("yyyy-MM-dd")</td>
+                        </tr>
+                    }
+                }
+
+
+            </tbody>
+        </table>
+    </div>
+</div>

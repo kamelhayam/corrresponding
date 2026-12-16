@@ -1,0 +1,162 @@
+﻿@using System.Globalization
+@using Domain.Entities
+@using Domain.Enums
+@model IEnumerable<Correspondence>
+@{
+    var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var activeLang = !string.IsNullOrWhiteSpace(langParam) ? langParam : (culture is "en" or "fr" ? culture : "ar");
+    var isRtl = activeLang == "ar";
+
+    ViewData["Title"] = isRtl ? "صندوقي والاعتمادات" : "My Inbox & Approvals";
+
+    var items = Model?.ToList() ?? new List<Correspondence>();
+    var pendingApprovalCount = items.Count(c => c.Status == CorrespondenceStatus.PendingApproval);
+    var urgentCount = items.Count(c => c.Priority >= PriorityLevel.Urgent &&
+                                     c.Status != CorrespondenceStatus.Closed &&
+                                     c.Status != CorrespondenceStatus.Dispatched);
+    var dueSoonCount = items.Count(c => c.DueDate.HasValue &&
+                                      c.DueDate.Value <= DateTime.UtcNow.AddDays(3) &&
+                                      c.Status != CorrespondenceStatus.Closed);
+}
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">
+            @(isRtl ? "صندوقي والاعتمادات" : "My Inbox & Approvals")
+        </h4>
+        <div class="text-muted small">
+            @(isRtl ? "المعاملات الدبلوماسية الموجهة إليك والتي تتطلب إجراءً أو اعتماداً" : "Diplomatic correspondences assigned to you for routing, review, or approval")
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-controller="Correspondence" asp-action="Index" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1">
+            <i class="bi bi-journal-text"></i>
+            <span>@(isRtl ? "سجل المراسلات" : "All Registry")</span>
+        </a>
+        <a asp-controller="Correspondence" asp-action="CreateIncoming" class="btn btn-warning btn-sm fw-semibold d-inline-flex align-items-center gap-1">
+            <i class="bi bi-envelope-plus"></i>
+            <span>@(isRtl ? "تسجيل وارد" : "Register Incoming")</span>
+        </a>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="dip-card p-3">
+            <div class="small text-muted">@(isRtl ? "إجمالي المعاملات في الصندوق" : "Inbox Items")</div>
+            <div class="fs-3 fw-bold">@items.Count</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="dip-card p-3">
+            <div class="small text-muted">@(isRtl ? "بانتظار الاعتماد" : "Pending Approval")</div>
+            <div class="fs-3 fw-bold text-warning">@pendingApprovalCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="dip-card p-3">
+            <div class="small text-muted">@(isRtl ? "عاجلة" : "Urgent / High")</div>
+            <div class="fs-3 fw-bold text-danger">@urgentCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="dip-card p-3">
+            <div class="small text-muted">@(isRtl ? "استحقاق خلال 3 أيام" : "Due Within 3 Days")</div>
+            <div class="fs-3 fw-bold text-primary">@dueSoonCount</div>
+        </div>
+    </div>
+</div>
+
+<!-- Inbox Table -->
+<div class="dip-card p-3">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>@(isRtl ? "الرقم المرجعي" : "Reference")</th>
+                    <th>@(isRtl ? "الموضوع" : "Subject")</th>
+                    <th>@(isRtl ? "الجهة الخارجية" : "Organization")</th>
+                    <th>@(isRtl ? "الأولوية" : "Priority")</th>
+                    <th>@(isRtl ? "الحالة" : "Status")</th>
+                    <th>@(isRtl ? "موعد الاستحقاق" : "Due Date")</th>
+                    <th class="text-end">@(isRtl ? "إجراء" : "Action")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (items.Count > 0)
+                {
+                    foreach (var item in items)
+                    {
+                        var displaySubject = activeLang switch
+                        {
+                            "en" => !string.IsNullOrWhiteSpace(item.SubjectEn) ? item.SubjectEn
+                            : !string.IsNullOrWhiteSpace(item.SubjectAr) ? item.SubjectAr
+                            : item.SubjectFr,
+                            "fr" => !string.IsNullOrWhiteSpace(item.SubjectFr) ? item.SubjectFr
+                            : !string.IsNullOrWhiteSpace(item.SubjectAr) ? item.SubjectAr
+                            : item.SubjectEn,
+                            _ => !string.IsNullOrWhiteSpace(item.SubjectAr) ? item.SubjectAr
+                            : !string.IsNullOrWhiteSpace(item.SubjectEn) ? item.SubjectEn
+                            : item.SubjectFr
+                        };
+
+                        var orgName = activeLang switch
+                        {
+                            "en" => item.ExternalOrganization?.NameEn ?? item.ExternalOrganization?.NameAr,
+                            "fr" => item.ExternalOrganization?.NameFr ?? item.ExternalOrganization?.NameAr,
+                            _ => item.ExternalOrganization?.NameAr ?? item.ExternalOrganization?.NameEn
+                        };
+
+                        var priorityBadgeClass = item.Priority >= PriorityLevel.Urgent
+                        ? "bg-danger"
+                        : item.Priority == PriorityLevel.Urgent
+                        ? "bg-warning text-dark"
+                        : "bg-secondary";
+
+                        <tr>
+                            <td class="fw-semibold text-nowrap">
+                                @(string.IsNullOrWhiteSpace(item.ReferenceNumber) ? $"#{item.Id}" : item.ReferenceNumber)
+                            </td>
+                            <td>
+                                <div class="fw-medium">@displaySubject</div>
+                                <div class="small text-muted">@item.Direction · @item.DocumentType</div>
+                            </td>
+                            <td>
+                                @(string.IsNullOrWhiteSpace(orgName) ? (isRtl ? "داخلي / غير محدد" : "Internal / N/A") : orgName)
+                            </td>
+                            <td>
+                                <span class="badge @priorityBadgeClass">@item.Priority</span>
+                            </td>
+                            <td>
+                                <span class="badge bg-info text-dark">@item.Status</span>
+                            </td>
+                            <td class="text-nowrap">
+                                @(item.DueDate.HasValue? item.DueDate.Value.ToLocalTime().ToString("yyyy-MM-dd") : "—")
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a asp-controller="Correspondence"
+                                   asp-action="Details"
+                                   asp-route-id="@item.Id"
+                                   class="btn btn-sm btn-outline-primary">
+                                    @(isRtl ? "فتح المعاملة" : "Open")
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-5">
+                            <i class="bi bi-inbox fs-3 d-block mb-2"></i>
+                            @(isRtl ? "لا توجد معاملات بانتظار إجراء في صندوقك حالياً." : "No correspondences require action in your inbox right now.")
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

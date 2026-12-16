@@ -1,0 +1,98 @@
+﻿@model Domain.Entities.Correspondence
+@using Domain.Entities
+@using Domain.Enums
+@{
+    var orgs = ViewBag.Organizations as IEnumerable<ExternalOrganization> ?? Enumerable.Empty<ExternalOrganization>();
+    ViewData["Title"] = "إنشاء مسودة صادر خارجي";
+}
+
+<div class="dip-card p-3 p-md-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-4 border-bottom">
+        <div>
+            <h5 class="mb-1 fw-bold">@ViewData["Title"]</h5>
+            <div class="text-muted small">يُمنح الرقم الرسمي للصادر الخارجي تلقائيًا عند الاعتماد النهائي والتصدير</div>
+        </div>
+        <a asp-action="Index" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-right me-1"></i>رجوع للسجل
+        </a>
+    </div>
+
+    <form asp-action="CreateOutgoingDraft" method="post" class="row g-3">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+        <div class="col-md-4">
+            <label asp-for="DocumentType" class="form-label fw-semibold">نوع الوثيقة الدبلوماسية</label>
+            <select asp-for="DocumentType" class="form-select" asp-items="Html.GetEnumSelectList<DiplomaticDocumentType>()"></select>
+        </div>
+
+        <div class="col-md-4">
+            <label asp-for="Classification" class="form-label fw-semibold">درجة السرية</label>
+            <select asp-for="Classification" class="form-select" asp-items="Html.GetEnumSelectList<SecurityClassification>()"></select>
+        </div>
+
+        <div class="col-md-4">
+            <label asp-for="Priority" class="form-label fw-semibold">الأولوية</label>
+            <select asp-for="Priority" class="form-select" asp-items="Html.GetEnumSelectList<PriorityLevel>()"></select>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="ExternalOrganizationId" class="form-label fw-semibold">الجهة الخارجية الرئيسية</label>
+            <select asp-for="ExternalOrganizationId" class="form-select">
+                <option value="">-- اختر الجهة الرئيسية --</option>
+                @foreach (var org in orgs)
+                {
+                    <option value="@org.Id">
+                        @org.NameAr @(string.IsNullOrWhiteSpace(org.NameEn) ? "" : $"({org.NameEn})")
+                    </option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-6">
+            <label for="copyToOrgIds" class="form-label fw-semibold">الجهات المرسل إليها صورة (CC)</label>
+            <select id="copyToOrgIds" name="copyToOrgIds" class="form-select" multiple size="3">
+                @foreach (var org in orgs)
+                {
+                    <option value="@org.Id">
+                        @org.NameAr @(string.IsNullOrWhiteSpace(org.NameEn) ? "" : $"({org.NameEn})")
+                    </option>
+                }
+            </select>
+            <div class="form-text">يمكن اختيار أكثر من جهة باستخدام Ctrl أو Cmd</div>
+        </div>
+
+        <div class="col-12">
+            <label asp-for="SubjectAr" class="form-label fw-semibold">الموضوع (عربي)</label>
+            <input asp-for="SubjectAr" class="form-control" required />
+            <span asp-validation-for="SubjectAr" class="text-danger"></span>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="SubjectEn" class="form-label fw-semibold">الموضوع (إنجليزي)</label>
+            <input asp-for="SubjectEn" class="form-control" />
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="SubjectFr" class="form-label fw-semibold">الموضوع (فرنسي)</label>
+            <input asp-for="SubjectFr" class="form-control" />
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="OriginDepartmentId" class="form-label fw-semibold">الإدارة المصدرة (رقم الإدارة)</label>
+            <input asp-for="OriginDepartmentId" type="number" class="form-control" />
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="DueDate" class="form-label fw-semibold">تاريخ الاستحقاق / الإرسال المستهدف</label>
+            <input asp-for="DueDate" type="date" class="form-control" />
+        </div>
+
+        <div class="col-12 d-flex flex-wrap gap-2 pt-2">
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-save me-1"></i>حفظ كمسودة صادر
+            </button>
+            <a asp-action="Index" class="btn btn-secondary">إلغاء</a>
+        </div>
+    </form>
+</div>
