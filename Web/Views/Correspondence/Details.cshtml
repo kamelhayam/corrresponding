@@ -3,9 +3,16 @@
 @using Domain.Enums
 @model Correspondence
 @{
-    var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+    var supportedLangs = new[] { "ar", "en", "fr" };
     var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
-    var activeLang = !string.IsNullOrWhiteSpace(langParam) ? langParam : (culture is "en" or "fr" ? culture : "ar");
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var cultureLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+
+    var activeLang =
+        supportedLangs.Contains(langParam) ? langParam :
+        supportedLangs.Contains(cookieLang ?? "") ? cookieLang! :
+        supportedLangs.Contains(cultureLang) ? cultureLang : "ar";
+
     var isRtl = activeLang == "ar";
 
     var displaySubject = activeLang switch
@@ -31,13 +38,512 @@
     var attachments = ViewBag.Attachments as IEnumerable<CorrespondenceAttachment> ?? Enumerable.Empty<CorrespondenceAttachment>();
     var auditLogs = ViewBag.AuditLogs as IEnumerable<CorrespondenceAuditLog> ?? Enumerable.Empty<CorrespondenceAuditLog>();
     var linkedItems = ViewBag.LinkedItems as IEnumerable<Correspondence> ?? Enumerable.Empty<Correspondence>();
+    var departments = (ViewBag.Departments as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>()).ToList();
+    var employees = (ViewBag.Employees as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>()).ToList();
 
     ViewData["Title"] = string.IsNullOrWhiteSpace(Model.ReferenceNumber)
         ? $"{(isRtl ? "معاملة" : "Correspondence")} #{Model.Id}"
         : Model.ReferenceNumber;
+
+    var allAttachments = attachments as IEnumerable<Domain.Entities.CorrespondenceAttachment>
+        ?? Enumerable.Empty<Domain.Entities.CorrespondenceAttachment>();
+    var signatureAttachments = allAttachments
+        .Where(a => string.Equals(a.AttachmentRole, "ElectronicSignature", StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    var imageDocs = allAttachments
+        .Where(a => !string.IsNullOrWhiteSpace(a.ContentType) && a.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    var latestSignedDoc = allAttachments
+        .Where(a => string.Equals(a.AttachmentRole, "SignedDocument", StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(a => a.UploadedAt)
+        .FirstOrDefault();
+
+
+    var latestAi = ViewBag.LatestAiInsight as CorrespondenceAiInsight;
+
+    var selectedTemplate = ViewBag.SelectedTemplate as DocumentTemplate;
+    var stampText = ViewBag.StampText as string;
+    var stampColor = ViewBag.StampColorHex as string ?? "#155b4b";
+    var latestSigId = ViewBag.LatestSignatureAttachmentId as int?;
+    var signedDocs = allAttachments
+        .Where(a => string.Equals(a.AttachmentRole, "SignedDocument", StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(a => a.UploadedAt)
+        .ToList();
+    var attachmentsCount = Model.Attachments?.Count ?? 0;
+    var attachmentsSummary = ViewBag.AttachmentsSummary as string
+        ?? (attachmentsCount > 0 ? attachmentsCount.ToString() : "بدون");
+
+
+    var canViewContent = (bool)(ViewBag.CanViewContent ?? false);
+
+
+    ////////////////////////  sent also read or can sign if user sent to him 
+
+    var currentEmpCodeClaim = User.FindFirst("EmpCode")?.Value;
+    var hasCurrentEmpCode = int.TryParse(currentEmpCodeClaim, out var currentEmpCode) && currentEmpCode > 0;
+
+    var currentDeptClaim = User.FindFirst("DepartmentId")?.Value ?? User.FindFirst("DeptId")?.Value;
+    var hasCurrentDeptId = int.TryParse(currentDeptClaim, out var currentDeptId) && currentDeptId > 0;
+
+    var isAssignedToMe = hasCurrentEmpCode && Model.CurrentAssignedEmpCode == currentEmpCode;
+    var isSentToMyDept = hasCurrentDeptId && Model.CurrentDepartmentId == currentDeptId;
+    var isDirectRecipient = Model.Recipients?.Any(r =>
+        !r.IsCopyTo &&
+        ((hasCurrentEmpCode && r.InternalEmpCode == currentEmpCode) ||
+         (hasCurrentDeptId && r.InternalDepartmentId == currentDeptId))) == true;
+
+    var isSentToMe = isAssignedToMe || isSentToMyDept || isDirectRecipient;
+
+    //var canViewContent = (bool)(ViewBag.CanViewContent ?? false);
+    var canActOnCorrespondence = (bool)(ViewBag.CanActOnCorrespondence ?? false);
+    var isReadOnlyCc = (bool)(ViewBag.IsReadOnlyCc ?? false);
+    var canApproveByDelegation = (bool)(ViewBag.CanApproveByDelegation ?? false);
+    var hasApprovalRole = User.IsInRole("Director") || User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
+    var canApproveAuthority = hasApprovalRole || isSentToMe || canApproveByDelegation;
+
+    ///////////////////////
+
+
+
+
+
+    // var canActOnCorrespondence = (bool)(ViewBag.CanActOnCorrespondence ?? false);
+    // var isReadOnlyCc = (bool)(ViewBag.IsReadOnlyCc ?? false);
+    // var canApproveByDelegation = (bool)(ViewBag.CanApproveByDelegation ?? false);
+    // var hasApprovalRole = User.IsInRole("Director") || User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
+   
+    
+    var canRejectCorrespondence = canViewContent
+        && canActOnCorrespondence
+        && !isReadOnlyCc
+        && (hasApprovalRole || canApproveAuthority || canApproveByDelegation)
+        && ((Model.Status == CorrespondenceStatus.PendingApproval) || (Model.Status == CorrespondenceStatus.InProgress));
+
+    var cansignoraddsign = canViewContent
+&& canActOnCorrespondence
+&& !isReadOnlyCc
+&& (hasApprovalRole || canApproveAuthority || canApproveByDelegation)
+&& ((Model.Status == CorrespondenceStatus.PendingApproval) || (Model.Status == CorrespondenceStatus.InProgress));
+
+
+    var ccRecipientId = ViewBag.CcRecipientId as int?;
+    var ccIsAcknowledged = (bool)(ViewBag.CcIsAcknowledged ?? false);
+    var ccAcknowledgedAt = ViewBag.CcAcknowledgedAt as DateTime?;
+
+    var isFinalState = Model.Status == CorrespondenceStatus.Dispatched
+                       || Model.Status == CorrespondenceStatus.Closed;
+
+    var canModify = canViewContent && canActOnCorrespondence && !isReadOnlyCc && !isFinalState;
+    var canClose = canViewContent && canActOnCorrespondence && !isReadOnlyCc && Model.Status != CorrespondenceStatus.Closed;
+
+    /////////////////
+
+
+    // 1) صلاحية التفاعل الأساسية (مش CC ومسموح له بالتعديل)
+    var canAct = canViewContent && canActOnCorrespondence && !isReadOnlyCc;
+
+    // 2) كل خطوة تظهر في حالتها فقط
+    var showRouteStep = canAct && (
+        Model.Status == CorrespondenceStatus.Registered ||
+        Model.Status == CorrespondenceStatus.InProgress ||
+        Model.Status == CorrespondenceStatus.UnderReview ||
+        Model.Status == CorrespondenceStatus.Rejected
+    );
+
+    var showSubmitForApprovalStep = canAct && (
+        Model.Status == CorrespondenceStatus.Draft ||
+        Model.Status == CorrespondenceStatus.Registered ||
+        Model.Status == CorrespondenceStatus.InProgress ||
+        Model.Status == CorrespondenceStatus.UnderReview ||
+        Model.Status == CorrespondenceStatus.Rejected
+    );
+
+    var showApproveStep = canAct
+        && (hasApprovalRole || canApproveByDelegation)
+        && Model.Status == CorrespondenceStatus.PendingApproval;
+
+
+    var showRejectStep = canAct
+        && (hasApprovalRole || canApproveByDelegation ||canApproveAuthority)
+        && ((Model.Status == CorrespondenceStatus.PendingApproval) || (Model.Status == CorrespondenceStatus.InProgress));
+
+    var showCloseStep = canAct && (
+        Model.Status == CorrespondenceStatus.Dispatched ||
+        Model.Status == CorrespondenceStatus.Rejected
+    );
+
+    // رفع المرفقات متاح فقط قبل الاعتماد/الإرسال النهائي أو الإغلاق
+    var showUploadAttachments = canAct &&
+        Model.Status != CorrespondenceStatus.PendingApproval &&
+        Model.Status != CorrespondenceStatus.Dispatched &&
+        Model.Status != CorrespondenceStatus.Closed;
+
+    ///////////////
 }
 
+
+
+
+
+
+
+
+    <link rel="stylesheet" href="~/css/sitedetailsform.css" asp-append-version="true"/>
+
+<button class="btn btn-sm btn-light minimize-btn" type="button"
+        data-bs-toggle="collapse" data-bs-target="#aradoOfficialPreview"
+        aria-expanded="true" aria-controls="aradoOfficialPreview" title="Minimize">
+    <i class="bi bi-dash-lg icon-open"></i>
+    <i class="bi bi-plus-lg icon-closed"></i>
+</button>
+
+@if (canViewContent && ccRecipientId.HasValue)
+{
+    <div class="dip-card p-3 mb-4 border border-info" id="ccAcknowledgeCard">
+        <h6 class="fw-bold border-bottom pb-2 mb-2">
+            <i class="bi bi-eye-check me-1"></i>
+            @(isRtl ? "إقرار اطلاع (نسخة علم / CC)" : "CC Acknowledgment")
+        </h6>
+
+        @if (ccIsAcknowledged)
+        {
+            <div class="alert alert-success py-2 px-3 mb-0 small">
+                @(isRtl ? "تم الإقرار بالاطلاع." : "Acknowledged.")
+                @if (ccAcknowledgedAt.HasValue)
+                {
+                    <span class="text-muted">(@ccAcknowledgedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))</span>
+                }
+            </div>
+        }
+        else
+        {
+            <form asp-controller="Correspondence" asp-action="AcknowledgeCc" method="post" class="d-grid">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="correspondenceId" value="@Model.Id" />
+                <button type="submit" class="btn btn-sm btn-info text-dark fw-semibold">
+                    @(isRtl ? "إقرار بالاطلاع" : "Acknowledge Receipt")
+                </button>
+            </form>
+        }
+    </div>
+}
+
+@if (!canViewContent)
+{
+    <div class="alert alert-warning d-flex align-items-center gap-2 my-3" role="alert">
+        <i class="bi bi-shield-lock fs-5"></i>
+        <div>
+            @(isRtl
+                    ? "عذراً، عرض محتوى هذه المرسلة والمرفقات متاح للموظف المحوّل إليه فقط."
+                    : "Access to correspondence content is restricted to the assigned recipient.")
+    </div>
+</div>
+}
+else
+{
+@if (selectedTemplate != null || !string.IsNullOrWhiteSpace(stampText) || !string.IsNullOrWhiteSpace(Model.BodyHtml) || latestSigId.HasValue || latestSignedDoc != null)
+{
+    <div class="dip-card p-3 p-md-4 mb-4 border border-success" id="aradoOfficialPreview">
+        <div class="d-flex justify-content-between align-items-start border-bottom pb-2 mb-3">
+            <button type="button"
+                    class="btn btn-sm btn-outline-dark d-print-none"
+                    onclick="window.printCorrespondenceImageOnly && window.printCorrespondenceImageOnly()">
+                <i class="bi bi-printer me-1"></i>@(isRtl ? "طباعة" : "Print")
+            </button>
+
+            <div>
+                <div class="fw-bold fs-6">المنظمة العربية للتنمية الإدارية (ARADO)</div>
+                <div class="small text-muted">
+                    @(string.IsNullOrWhiteSpace(Model.ReferenceNumber) ? $"#{Model.Id}" : Model.ReferenceNumber)
+                    @if (selectedTemplate != null)
+                    {
+                        <span> · @selectedTemplate.Code — @(isRtl? selectedTemplate.NameAr: selectedTemplate.NameEn)</span>
+                    }
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                @if (!string.IsNullOrWhiteSpace(stampText))
+                {
+                    <span class="badge px-3 py-2 text-truncate"
+                          style="max-width:240px; background-color:@stampColor; color:#fff;"
+                          title="@stampText">
+                        @stampText
+                    </span>
+                }
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.BodyHtml))
+        {
+            <div class="mb-3" style="white-space:pre-wrap;">@Model.BodyHtml</div>
+        }
+
+        @if (signedDocs.Count > 0)
+        {
+            <div class="mt-3 pt-3 border-top" id="officialSignedDocWrapper">
+                <div class="small fw-bold mb-2">
+                    @(isRtl ? "المستندات الموقّعة المعتمدة" : "Signed Documents")
+                    <span class="text-muted fw-normal" id="officialSignedDocMeta">
+                        (v@(signedDocs[0].Version) · @signedDocs[0].OriginalFileName)
+                    </span>
+                </div>
+
+                <div class="d-flex flex-column gap-3" id="officialSignedDocsList">
+                    @for (var i = 0; i < signedDocs.Count; i++)
+                    {
+                        var doc = signedDocs[i];
+                        <div class="border rounded p-2 bg-white">
+                            <div class="small text-muted mb-1">
+                                v@(doc.Version) · @doc.OriginalFileName
+                            </div>
+                            <img id="@(i == 0 ? "officialSignedDocImg" : null)"
+                                 data-role="signed-doc"
+                                 src="@Url.Action("PreviewAttachment", "Correspondence", new { id = doc.Id })"
+                                 alt="@doc.OriginalFileName"
+                                 class="img-fluid border rounded bg-white d-block"
+                                 style="max-height:320px; object-fit:contain;" />
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        else if (latestSigId.HasValue)
+        {
+            <div class="mt-3 pt-3 border-top d-flex justify-content-end" id="officialSignedDocWrapper">
+                <img id="officialSignedDocImg"
+                     data-role="signed-doc"
+                     src="@Url.Action("PreviewAttachment", "Correspondence", new { id = latestSigId.Value })"
+                     alt="Signature"
+                     style="max-height:90px; object-fit:contain;" />
+            </div>
+        }
+        else
+        {
+            <div class="mt-3 pt-3 border-top d-none" id="officialSignedDocWrapper">
+                <div class="small fw-bold mb-2">
+                    @(isRtl ? "المستندات الموقّعة المعتمدة" : "Signed Documents")
+                    <span class="text-muted fw-normal" id="officialSignedDocMeta"></span>
+                </div>
+                <div class="d-flex flex-column gap-3" id="officialSignedDocsList">
+                    <img id="officialSignedDocImg"
+                         data-role="signed-doc"
+                         src=""
+                         alt="Signed Document"
+                         class="img-fluid border rounded bg-white"
+                         style="max-height:320px; object-fit:contain;" />
+                </div>
+            </div>
+        }
+
+
+
+
+    </div>
+}
+
+}
+
+
+
+<div class="card border-info mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-bold">سجل التحليل الذكي (AI)</span>
+        <a asp-controller="AiInsights"
+           asp-action="Index"
+           asp-route-correspondenceId="@Model.Id"
+           class="btn btn-sm btn-outline-info">
+            عرض كل السجلات
+        </a>
+    </div>
+    <div class="card-body">
+        @if (latestAi is null)
+        {
+            <div class="text-muted small mb-2">لم يتم تحليل هذه المعاملة بعد.</div>
+        }
+        @if (canViewContent && latestAi is not null)
+        {
+            <div class="mb-2"><strong>الملخص:</strong> @latestAi.SummaryAr</div>
+            <div class="small text-muted mb-2">
+                التصنيف: <span class="badge bg-info text-dark">@latestAi.SuggestedClassification</span>
+                الأولوية: <span class="badge bg-warning text-dark">@latestAi.SuggestedPriority</span>
+                · @latestAi.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+            </div>
+        }
+
+        <form asp-controller="AiInsights" asp-action="Analyze" method="post" class="d-flex gap-2 align-items-center">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="correspondenceId" value="@Model.Id" />
+            <label class="form-check-label small">
+                <input type="checkbox" name="applySuggestions" value="true" class="form-check-input" />
+                تطبيق الاقتراحات
+            </label>
+            <button type="submit" class="btn btn-sm btn-primary">تحليل وحفظ في السجل</button>
+        </form>
+    </div>
+</div>
+
+
+<div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Segnitures</span>
+
+        <button class="btn btn-sm btn-light minimize-btn" type="button"
+                data-bs-toggle="collapse" data-bs-target="#sectionBody"
+                aria-expanded="true" aria-controls="sectionBody" title="Minimize">
+            <i class="bi bi-dash-lg icon-open"></i>
+            <i class="bi bi-plus-lg icon-closed"></i>
+        </button>
+
+
+
+    </div>
+
+    @if (!canViewContent)
+    {
+        <div class="alert alert-warning d-flex align-items-center gap-2 my-3" role="alert">
+            <i class="bi bi-shield-lock fs-5"></i>
+            <div>
+                @(isRtl
+                            ? "عذراً، عرض محتوى هذه المرسلة والمرفقات متاح للموظف المحوّل إليه فقط."
+                            : "Access to correspondence content is restricted to the assigned recipient.")
+        </div>
+    </div>
+        }
+    else
+    {
+
+    <div id="sectionBody" class="collapse show">
+<!-- Document Sign Before Route Card -->
+        <!-- Document Sign Before Route Card -->
+        <div class="dip-card p-3 mb-3" id="signBeforeRouteCard">
+            <h6 class="fw-bold border-bottom pb-2 mb-3">
+                <i class="bi bi-vector-pen me-1"></i>
+                @(isRtl ? "التوقيع على المستند قبل التحويل" : "Sign Document Before Routing")
+            </h6>
+
+
+            <div class="mb-2">
+                <label for="docToSignSelect" class="form-label small fw-semibold">
+                    @(isRtl ? "اختر مرفق الصورة أو ورقة القالب للتوقيع عليه" : "Select image or template sheet to sign")
+                </label>
+                <select id="docToSignSelect" class="form-select form-select-sm">
+                    <option value="template"
+                            data-is-template="true"
+                            data-file-name="template-@(Model.ReferenceNumber ?? Model.Id.ToString()).png">
+                        @(isRtl ? "ورقة القالب الرسمية (ARADO)" : "Official Template Sheet (ARADO)")
+                    </option>
+                    @foreach (var doc in imageDocs)
+                    {
+                        <option value="@doc.Id"
+                                data-preview-url="@Url.Action("PreviewAttachment", "Correspondence", new { id = doc.Id })"
+                                data-file-name="@doc.OriginalFileName">
+                            @doc.OriginalFileName (#@doc.Id)
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="border rounded bg-light p-2 mb-2 text-center">
+                <canvas id="docSignCanvas"
+                        style="max-width: 100%; height: auto; border: 1px solid #cbd5e1; background: #fff; touch-action: none; cursor: crosshair;"></canvas>
+            </div>
+
+
+
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <button type="button" id="btnPasteSignatureToDoc" class="btn btn-sm btn-outline-success">
+                    <i class="bi bi-clipboard-check me-1"></i>@(isRtl ? "لصق التوقيع على المستند" : "Paste Signature")
+                </button>
+                <button type="button" id="btnReloadDocImage" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>@(isRtl ? "إعادة ضبط المستند" : "Reset Document")
+                </button>
+                <button type="button" id="btnApplySigToDoc" class="btn btn-sm btn-primary flex-fill">
+                    <i class="bi bi-check2-square me-1"></i>@(isRtl ? "حفظ المستند الموقّع" : "Save Signed Document")
+                </button>
+                <button type="button" id="btnPreviewSignedDoc" class="btn btn-sm btn-outline-info">
+                    <i class="bi bi-eye me-1"></i>@(isRtl ? "معاينة مع التوقيع" : "Preview Signed")
+                </button>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="sigOverlayControls">
+                <span class="small text-muted">@(isRtl ? "تحريك التوقيع:" : "Move Signature:")</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-nudge="up" title="Up">↑</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-nudge="down" title="Down">↓</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-nudge="left" title="Left">←</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-nudge="right" title="Right">→</button>
+                <label class="small text-muted ms-2 mb-0">@(isRtl ? "الحجم" : "Scale")</label>
+                <input type="range" id="sigScaleRange" min="0.4" max="2.0" step="0.05" value="1" style="width: 110px;" />
+                <button type="button" id="btnFlattenSignature" class="btn btn-sm btn-success ms-auto">
+                    @(isRtl ? "تثبيت التوقيع" : "Lock Signature")
+                </button>
+            </div>
+            <div id="docSignStatus" class="small text-muted mb-2"></div>
+            <div id="signedDocPreviewBox" class="border rounded p-2 bg-light @(latestSignedDoc == null ? "d-none" : "")">
+                <div class="small fw-bold mb-1">@(isRtl ? "معاينة المستند مع التوقيع" : "Document with Signature Preview")</div>
+                <img id="signedDocPreviewImg"
+                     src="@(latestSignedDoc != null ? Url.Action("PreviewAttachment", "Correspondence", new { id = latestSignedDoc.Id }) : "")"
+                     alt="Signed Document"
+                     class="img-fluid border rounded bg-white d-block w-100"
+                     style="max-height: 240px; object-fit: contain;" />
+            </div>
+
+
+
+                        </div>
+
+
+
+
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">All Segnitures</span>
+
+            <button class="btn btn-sm btn-light minimize-btn" type="button"
+                    data-bs-toggle="collapse" data-bs-target="#sectionBodyyy"
+                    aria-expanded="true" aria-controls="sectionBodyyy" title="Minimize">
+                <i class="bi bi-dash-lg icon-open"></i>
+                <i class="bi bi-plus-lg icon-closed"></i>
+            </button>
+
+
+
+        </div>
+<div id="sectionBodyyy" class="collapse show">
+    <div class="card-body">
+@if (signatureAttachments.Count > 0)
+{
+    <div class="mt-3 pt-3 border-top">
+        <div class="small fw-bold mb-2">
+            @(isRtl ? "التواقيع المحفوظة على المعاملة" : "Saved Signatures on Record")
+        </div>
+        <div class="d-flex flex-column gap-2">
+            @foreach (var sig in signatureAttachments)
+            {
+                <div class="border rounded p-2 bg-light">
+                    <img src="@Url.Action("PreviewAttachment", "Correspondence", new { id = sig.Id })"
+                         alt="@sig.OriginalFileName"
+                         class="img-fluid bg-white border rounded p-1 mb-1 d-block"
+                         style="max-height: 95px; object-fit: contain;" />
+                    <div class="d-flex justify-content-between align-items-center small text-muted">
+                        <span>Emp #@sig.UploadedByEmpCode</span>
+                        <span>@sig.UploadedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
 <!-- Top Header & Quick Actions -->
+</div></div>
+
+</div>
+
+
+    }
+
+</div>
+
 <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2 mb-4">
     <div>
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
@@ -56,6 +562,15 @@
         </div>
     </div>
 
+
+    <a asp-controller="Correspondence"
+       asp-action="Verify"
+       asp-route-id="@Model.Id"
+       asp-route-token="@Model.VerificationQrToken"
+       class="btn btn-outline-success btn-sm">
+        <i class="bi bi-shield-check me-1"></i>
+        @(isRtl ? "صفحة التحقق" : "Verify Page")
+    </a>
     <div class="d-flex flex-wrap gap-2">
         <a asp-controller="Correspondence" asp-action="Index" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-arrow-@(isRtl ? "right" : "left") me-1"></i>
@@ -71,6 +586,7 @@
         </a>
     </div>
 </div>
+
 
 <div class="row g-4">
     <!-- Left / Main Column (8 cols) -->
@@ -135,7 +651,7 @@
                 {
                     <div class="col-12">
                         <div class="text-muted mb-1">@(isRtl ? "نص الخطاب الرسمي" : "Official Body")</div>
-                        <div class="border rounded p-3 bg-light">@Html.Raw(Model.BodyHtml)</div>
+                        <div class="border rounded p-3 bg-light" style="white-space:pre-wrap;">@Model.BodyHtml</div>
                     </div>
                 }
             </div>
@@ -167,7 +683,7 @@
                                 <tr>
                                     <td class="fw-medium">@att.OriginalFileName</td>
                                     <td>@att.AttachmentRole</td>
-                                    <td>v@att.Version</td>
+                                    <td>v@(att.Version)</td>
                                     <td>@((att.FileSizeBytes / 1024.0).ToString("N1")) KB</td>
                                     <td class="text-end">
                                         <a asp-controller="Correspondence"
@@ -191,7 +707,7 @@
                     </tbody>
                 </table>
             </div>
-
+            @if (canModify && showUploadAttachments){
             <form asp-controller="Correspondence" asp-action="UploadAttachments" method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="correspondenceId" value="@Model.Id" />
@@ -209,7 +725,11 @@
                     </button>
                 </div>
             </form>
-        </div>
+                   }
+     
+                   
+                   
+                   </div>
 
         <!-- Linked Correspondences & Audit Log -->
         <div class="dip-card p-3 p-md-4 mb-4">
@@ -266,9 +786,6 @@
                                     <td class="small">@log.Details</td>
                                 </tr>
                             }
-
-
-
                         </tbody>
                     </table>
                 </div>
@@ -282,45 +799,96 @@
 
     <!-- Right Workflow Column (4 cols) -->
     <div class="col-12 col-xl-4">
-        <!-- Route Action -->
-        <div class="dip-card p-3 mb-4">
-            <h6 class="fw-bold border-bottom pb-2 mb-3">
-                <i class="bi bi-signpost-split me-1"></i>
-                @(isRtl ? "إحالة / توجيه المعاملة" : "Route Correspondence")
-            </h6>
-            <form asp-controller="Correspondence" asp-action="RouteAction" method="post" class="row g-2">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="correspondenceId" value="@Model.Id" />
-                <input type="hidden" name="fromDeptId" value="@Model.CurrentDepartmentId" />
-                <div class="col-6">
-                    <label class="form-label small mb-1">@(isRtl ? "القسم المحال إليه" : "To Dept ID")</label>
-                    <input type="number" name="toDeptId" class="form-control form-control-sm" />
-                </div>
-                <div class="col-6">
-                    <label class="form-label small mb-1">@(isRtl ? "رقم الموظف" : "To Emp Code")</label>
-                    <input type="number" name="toEmpCode" class="form-control form-control-sm" />
-                </div>
-                <div class="col-12">
-                    <label class="form-label small mb-1">@(isRtl ? "نوع الإجراء" : "Action Type")</label>
-                    <select name="actionType" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<RoutingActionType>()"></select>
-                </div>
-                <div class="col-12">
-                    <label class="form-label small mb-1">@(isRtl ? "موعد الاستحقاق" : "Due Date")</label>
-                    <input type="date" name="dueDate" class="form-control form-control-sm" />
-                </div>
-                <div class="col-12">
-                    <label class="form-label small mb-1">@(isRtl ? "التوجيهات / الملاحظات" : "Instructions")</label>
-                    <textarea name="instructions" rows="2" class="form-control form-control-sm"></textarea>
-                </div>
-                <div class="col-12 d-grid mt-2">
-                    <button type="submit" class="btn btn-sm btn-primary fw-semibold">
-                        @(isRtl ? "تنفيذ الإحالة" : "Submit Routing")
-                    </button>
-                </div>
-            </form>
-        </div>
-
+    
+    
+    
+    <!-- Route Action -->
+        @if (canModify && showRouteStep)
+        {
+            <div class="dip-card p-3 mb-4">
+                <h6 class="fw-bold border-bottom pb-2 mb-3">
+                    <i class="bi bi-signpost-split me-1"></i>
+                    @(isRtl ? "إحالة / توجيه المعاملة" : "Route Correspondence")
+                </h6>
+                <form id="routeActionForm" asp-controller="Correspondence" asp-action="RouteAction" method="post" class="row g-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="correspondenceId" value="@Model.Id" />
+                    <input type="hidden" name="fromDeptId" value="@Model.CurrentDepartmentId" />
+                    <div class="col-6">
+                        <label class="form-label small mb-1">@(isRtl ? "القسم المحال إليه" : "To Dept")</label>
+                        @if (departments.Count > 0)
+                        {
+                            <select id="routeToDeptSelect"
+                                    name="toDeptId"
+                                    class="form-select form-select-sm"
+                                    data-searchable="true"
+                                    data-placeholder="@(isRtl ? "ابحث عن القسم..." : "Search department...")">
+                                <option value="">@(isRtl ? "-- اختر القسم --" : "-- Select Dept --")</option>
+                                @foreach (var dept in departments)
+                                {
+                                    <option value="@dept.DeptId">@dept.DeptName</option>
+                                }
+                            </select>
+                        }
+                        else
+                        {
+                            <input id="routeToDeptSelect" type="number" name="toDeptId" class="form-control form-control-sm" />
+                        }
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small mb-1">@(isRtl ? "الموظف المحال إليه" : "To Employee")</label>
+                        @if (employees.Count > 0)
+                        {
+                            <select id="routeToEmpSelect"
+                                    name="toEmpCode"
+                                    class="form-select form-select-sm"
+                                    data-searchable="true"
+                                    data-placeholder="@(isRtl ? "ابحث عن الموظف..." : "Search employee...")">
+                                <option value="">@(isRtl ? "-- اختر الموظف --" : "-- Select Employee --")</option>
+                                @foreach (var emp in employees)
+                                {
+                                    <option value="@emp.EmpCode">@emp.FullNameAr (@emp.EmpCode)</option>
+                                }
+                            </select>
+                        }
+                        else
+                        {
+                            <input id="routeToEmpSelect" type="number" name="toEmpCode" class="form-control form-control-sm" />
+                        }
+                    </div>
+                    <div class="col-12">
+                        <div id="routeTargetValidationMsg" class="text-danger small d-none"></div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-1">@(isRtl ? "نوع الإجراء" : "Action Type")</label>
+                        <select name="actionType"
+                                class="form-select form-select-sm"
+                                data-searchable="true"
+                                data-placeholder="@(isRtl ? "اختر نوع الإجراء..." : "Select action type...")"
+                                asp-items="Html.GetEnumSelectList<RoutingActionType>()"></select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-1">@(isRtl ? "موعد الاستحقاق" : "Due Date")</label>
+                        <input type="date" name="dueDate" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-1">@(isRtl ? "التوجيهات / الملاحظات" : "Instructions")</label>
+                        <textarea name="instructions" rows="2" class="form-control form-control-sm"></textarea>
+                    </div>
+                    <div class="col-12 d-grid mt-2">
+                        <button type="submit" class="btn btn-sm btn-primary fw-semibold">
+                            @(isRtl ? "تنفيذ الإحالة" : "Submit Routing")
+                        </button>
+                    </div>
+                </form>
+            </div>
+        }
+        
+        
+        
         <!-- Submit For Approval -->
+        @if (canModify && showSubmitForApprovalStep){
+
         <div class="dip-card p-3 mb-4">
             <h6 class="fw-bold border-bottom pb-2 mb-3">
                 <i class="bi bi-send-check me-1"></i>
@@ -334,34 +902,185 @@
                 </div>
                 <div class="col-12 d-grid">
                     <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold">
-                        @(isRtl ? "رفع للاعتماد النهائي" : "Submit for Approval")
+                        @(isRtl ? "رفع للاعتماد " : "Submit for Approval")
                     </button>
                 </div>
             </form>
+        </div>
+        }
+       
+        
+        
+        <!-- reject -->
+        @if (canRejectCorrespondence && showRejectStep )
+        {
+            <div class="dip-card p-3 mb-4 border border-danger" id="rejectCard">
+                <h6 class="fw-bold border-bottom pb-2 mb-3 text-danger">
+                    <i class="bi bi-x-octagon me-1"></i>
+                    @(isRtl ? "رفض المعاملة وإعادتها" : "Reject Correspondence")
+                </h6>
+                <form asp-controller="Correspondence"
+                      asp-action="Reject"
+                      method="post"
+                      class="row g-2"
+                      onsubmit="return confirm('@(isRtl ? "هل أنتِ متأكدة من رفض المعاملة وإعادتها؟" : "Are you sure you want to reject and return this correspondence?")');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="correspondenceId" value="@Model.Id" />
+                    <div class="col-12">
+                        <label for="rejectReasonInput" class="form-label small mb-1">
+                            @(isRtl ? "سبب الرفض" : "Rejection Reason")
+                        </label>
+                        <textarea id="rejectReasonInput"
+                              name="reason"
+                              rows="2"
+                              class="form-control form-control-sm"
+                              placeholder="@(isRtl ? "اكتبي سبب الرفض..." : "Enter rejection reason...")"
+                              required></textarea>
+                    </div>
+                    <div class="col-12 d-grid mt-1">
+                        <button type="submit" class="btn btn-sm btn-danger fw-semibold">
+                            <i class="bi bi-x-circle me-1"></i>
+                            @(isRtl ? "رفض وإعادة للمنشئ" : "Reject & Return")
+                        </button>
+                    </div>
+                </form>
+            </div>
+        }
+
+
+
+
+
+
+
+
+        if(@cansignoraddsign)     
+        {
+            <div class="d-flex align-items-center gap-2">
+                <label for="signatureColorPicker" class="form-label small mb-0">لون التوقيع</label>
+                <input id="signatureColorPicker" type="color" class="form-control form-control-color form-control-sm" value="#1a3a9c" />
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-sig-color="#1a3a9c">أزرق جاف</button>
+
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-sig-color="#3b9ddd">فاتح أزرق</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-sig-color="#0f172a">أسود</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-sig-color="#155b4b">أخضر</button>
+
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-sig-color="#c62828">أحمر</button>
+                </div>
+
+            <!-- Signature Pad (Stylus / Touch / Mouse) -->
+            <div class="dip-card p-3 mb-4" id="signatureCard">
+                <h6 class="fw-bold border-bottom pb-2 mb-3">
+                    <i class="bi bi-pen me-1"></i>
+                    @(isRtl ? "التوقيع الإلكتروني (بالقلم / اللمس)" : "Electronic Signature (Stylus / Touch)")
+                </h6>
+
+                <div class="mb-2">
+                    <label for="savedSignaturesSelect" class="form-label small mb-1">توقيعاتي المحفوظة</label>
+                    <select id="savedSignaturesSelect" class="form-select form-select-sm">
+                        <option value="">-- اختر توقيعاً محفوظاً --</option>
+                    </select>
+                </div>
+                <div class="border rounded bg-white mb-2" style="overflow: hidden;">
+                    <canvas id="signatureCanvas"
+                            style="width: 100%; height: 180px; display: block; touch-action: none; cursor: crosshair;"></canvas>
+                </div>
+
+                <div class="d-flex gap-2 mb-2">
+                    <button type="button" id="btnClearSignature" class="btn btn-sm btn-outline-secondary flex-fill">
+                        <i class="bi bi-eraser me-1"></i>@(isRtl ? "مسح التوقيع" : "Clear")
+                    </button>
+                    <button type="button" id="btnSaveSignature" class="btn btn-sm btn-primary flex-fill">
+                        <i class="bi bi-check2-circle me-1"></i>@(isRtl ? "اعتماد التوقيع" : "Save Signature")
+                    </button>
+                </div>
+
+                <!-- الحقل المخفي لتخزين صورة التوقيع Base64 PNG وإرسالها للـ Controller -->
+                <input type="hidden" id="signatureDataUrl" name="signatureDataUrl" />
+                <div id="signatureStatus" class="small text-muted"></div>
+            </div>
+            @if (canModify && showApproveStep)
+       {
+
+            <!-- Approve & Dispatch -->
+            <div class="dip-card p-3 mb-4">
+                <h6 class="fw-bold border-bottom pb-2 mb-3">
+                    <i class="bi bi-patch-check me-1"></i>
+                    @(isRtl ? "اعتماد نهائى وتصدير خارجي" : "Approve & Dispatch")
+                </h6>
+                <form asp-controller="Correspondence" asp-action="ApproveAndDispatch" method="post" class="row g-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="correspondenceId" value="@Model.Id" />
+                    <div class="col-12">
+                        <label class="form-label small mb-1">@(isRtl ? "وسيلة التصدير" : "Dispatch Method")</label>
+                        <input type="text" name="dispatchMethod" value="Final Diplomatic Pouch" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-12 d-grid">
+                        <button type="submit" class="btn btn-sm btn-success fw-semibold">
+                                @(isRtl ? "اعتمادنهائى وإصدار الصادر" : "Final Approve & Dispatch")
+                        </button>
+                    </div>
+                </form>
+            </div>
+            }
+        }
+
+        <!-- Barcode / QR Label Card -->
+        <!-- Barcode & QR Tracking Label Card -->
+        <div class="dip-card p-3 mb-4" id="barcodeCard">
+            <h6 class="fw-bold border-bottom pb-2 mb-3">
+                <i class="bi bi-upc-scan me-1"></i>
+                @(isRtl ? "الباركود ورمز QR للتتبع" : "Barcode & QR Tracking Label")
+            </h6>
+
+            <div class="mb-2">
+                <label for="labelPrintModeSelect" class="form-label small fw-semibold mb-1">
+                    @(isRtl ? "اختر نوع الرمز للطباعة" : "Select code type to print")
+                </label>
+                <select id="labelPrintModeSelect" class="form-select form-select-sm">
+                    <option value="qr" selected>@(isRtl ? "QR Code فقط" : "QR Code Only")</option>
+                    <option value="barcode">@(isRtl ? "Barcode فقط" : "Barcode Only")</option>
+                    <option value="both">@(isRtl ? "QR Code + Barcode معاً" : "Both QR & Barcode")</option>
+                </select>
+            </div>
+
+            <div class="border rounded bg-white p-3 text-center mb-2" id="printableBarcodeArea">
+                <div class="small fw-bold mb-2">
+                    @(string.IsNullOrWhiteSpace(Model.ReferenceNumber) ? $"CORR-{Model.Id}" : Model.ReferenceNumber)
+                </div>
+
+                <div class="d-flex flex-column align-items-center gap-2">
+                    <div id="qrPrintWrapper">
+                        <canvas id="correspondenceQrCanvas"
+                                width="150"
+                                height="150"
+                                style="width: 150px; height: 150px; display: block;"></canvas>
+                    </div>
+
+                    <div id="barcodePrintWrapper" class="d-none w-100">
+                        <canvas id="correspondenceBarcodeCanvas"
+                                style="max-width: 100%; height: 64px; display: inline-block;"></canvas>
+                    </div>
+                </div>
+
+                <div class="small text-muted mt-2">
+                    @Model.Direction · @Model.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")
+                </div>
+            </div>
+
+            <div class="d-grid">
+                <button type="button" id="btnPrintBarcode" class="btn btn-sm btn-outline-dark">
+                    <i class="bi bi-printer me-1"></i>
+                    @(isRtl ? "طباعة الرمز المحدد" : "Print Selected Label")
+                </button>
+            </div>
         </div>
 
-        <!-- Approve & Dispatch -->
-        <div class="dip-card p-3 mb-4">
-            <h6 class="fw-bold border-bottom pb-2 mb-3">
-                <i class="bi bi-patch-check me-1"></i>
-                @(isRtl ? "اعتماد وتصدير خارجي" : "Approve & Dispatch")
-            </h6>
-            <form asp-controller="Correspondence" asp-action="ApproveAndDispatch" method="post" class="row g-2">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="correspondenceId" value="@Model.Id" />
-                <div class="col-12">
-                    <label class="form-label small mb-1">@(isRtl ? "وسيلة التصدير" : "Dispatch Method")</label>
-                    <input type="text" name="dispatchMethod" value="Diplomatic Pouch" class="form-control form-control-sm" required />
-                </div>
-                <div class="col-12 d-grid">
-                    <button type="submit" class="btn btn-sm btn-success fw-semibold">
-                        @(isRtl ? "اعتماد وإصدار الصادر" : "Approve & Dispatch")
-                    </button>
-                </div>
-            </form>
-        </div>
+
+
 
         <!-- Close Correspondence -->
+        @if (canClose && showCloseStep){
         <div class="dip-card p-3">
             <h6 class="fw-bold border-bottom pb-2 mb-3">
                 <i class="bi bi-archive me-1"></i>
@@ -380,5 +1099,51 @@
                 </div>
             </form>
         </div>
+
+        }
+
     </div>
 </div>
+<div id="correspondenceDetailsConfig"
+     class="d-none"
+     data-correspondence-id="@Model.Id"
+     data-reference-number="@Model.ReferenceNumber"
+     data-direction="@Model.Direction"
+     data-verify-token="@Model.VerificationQrToken"
+     data-created-at="@Model.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")"
+     data-lang="@activeLang"
+     data-can-view-content="@(canViewContent ? "true" : "false")"
+     data-readonly-cc="@(isReadOnlyCc ? "true" : "false")"
+     data-template-name="@(selectedTemplate?.NameAr ?? "")"
+     data-stamp-text="@(stampText ?? "")"
+     data-stamp-color="@stampColor"
+     data-top-text="@(isRtl ? "مراسلة رسمية — نسخة للمراجعة والاعتماد" : "Official Correspondence — Review Copy")"
+     data-subject="@(Model.SubjectAr ?? "")"
+     data-summary="@(Model.Summary ?? "")"
+     data-department-id="@(Model.CurrentDepartmentId?.ToString() ?? "")"
+     data-department-name="@(ViewBag.CurrentDepartmentName as string ?? "")"
+     data-employee-code="@(Model.CurrentAssignedEmpCode?.ToString() ?? "")"
+     data-employee-name="@(ViewBag.CurrentEmployeeName as string ?? "")"
+     data-body="@(Model.BodyHtml ?? selectedTemplate?.DefaultBody ?? "")"
+     data-logo-url="@Url.Content("~/images/arado-logo.png")"
+     data-origin-department-id="@(Model.OriginDepartmentId?.ToString() ?? "")"
+     data-origin-department-name="@(ViewBag.OriginDepartmentName as string ?? "")"
+     data-attachments-summary="@attachmentsSummary"
+     data-get-signatures-url="@Url.Action("GetMySignatures", "Correspondence")"
+     data-save-signature-url="@Url.Action("SaveSignature", "Correspondence")"
+     data-save-signed-doc-url="@Url.Action("SaveSignedDocument", "Correspondence")"></div>
+
+
+
+
+
+
+
+@section Scripts {
+
+    <script src="~/js/correspondence-details.js" asp-append-version="true"></script>
+
+
+
+
+}

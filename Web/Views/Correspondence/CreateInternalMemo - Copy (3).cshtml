@@ -1,0 +1,530 @@
+﻿@using System.Globalization
+@using Domain.Entities
+@using Domain.Enums
+@model Correspondence
+@{
+    var supportedLangs = new[] { "ar", "en", "fr" };
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var cultureLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+
+    var activeLang =
+        supportedLangs.Contains(langParam) ? langParam :
+        supportedLangs.Contains(cookieLang ?? "") ? cookieLang! :
+        supportedLangs.Contains(cultureLang) ? cultureLang : "ar";
+
+    var isRtl = activeLang == "ar";
+
+    var isCircular = Model.Direction == CorrespondenceDirection.Circular || Model.DocumentType == DiplomaticDocumentType.Circular;
+    ViewData["Title"] = isCircular
+        ? (isRtl ? "إنشاء تعميم / منشور" : "Create Circular")
+        : (isRtl ? "إنشاء مذكرة داخلية" : "Create Internal Memo");
+
+    var departments = ViewBag.Departments as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var employees = ViewBag.Employees as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var scopeType = "InternalMemo";
+}
+
+<div class="dip-card p-3 mb-3" data-scan-scope="@scopeType">
+    <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+        <h6 class="fw-bold mb-0">
+            <i class="bi bi-upc-scan me-1"></i>
+            @(isRtl ? $"مسح واستلام ({scopeType})" : $"Scan & Receive ({scopeType})")
+        </h6>
+        <span class="badge bg-light text-dark border">@scopeType</span>
+    </div>
+
+    <div class="input-group input-group-sm mb-2">
+        <span class="input-group-text"><i class="bi bi-qr-code"></i></span>
+        <input type="text"
+               class="form-control scan-code-input"
+               placeholder="@(isRtl ? "امسح الباركود أو QR أو اكتب الكود واضغط Enter..." : "Scan Barcode/QR or enter code and press Enter...")"
+               autocomplete="off" />
+        <button type="button" class="btn btn-primary scan-lookup-btn">
+            @(isRtl ? "بحث" : "Lookup")
+        </button>
+    </div>
+
+    <div class="scan-result-box small d-none border rounded p-2 bg-light"></div>
+</div>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">
+            @(isCircular
+                        ? (isRtl ? "إنشاء تعميم / منشور داخلي" : "Create Internal Circular")
+                        : (isRtl ? "إنشاء مذكرة داخلية" : "Create Internal Memo"))
+        </h4>
+        <div class="text-muted small">
+            @(isRtl ? "توجيه المذكرات والتعاميم الداخلية بين الإدارات والموظفين مع تتبع الاعتماد والمرفقات" : "Dispatch internal memos and circulars across departments and staff with approval and attachment tracking")
+        </div>
+    </div>
+
+    <div class="d-flex gap-2">
+        <a asp-controller="Correspondence" asp-action="MyInbox" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-person-check me-1"></i>
+            @(isRtl ? "صندوقي" : "My Inbox")
+        </a>
+        <a asp-controller="Correspondence" asp-action="Index" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-journal-text me-1"></i>
+            @(isRtl ? "السجل" : "Registry")
+        </a>
+    </div>
+</div>
+
+<form id="createInternalMemoForm" asp-controller="Correspondence" asp-action="CreateInternalMemo" method="post" enctype="multipart/form-data">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="ParentCorrespondenceId" />
+    <input type="hidden" id="targetDepartmentIdsCsv" name="targetDepartmentIdsCsv" />
+    <input type="hidden" id="targetEmpCodesCsv" name="targetEmpCodesCsv" />
+
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-3"></div>
+
+        <!-- Main Content Column (8 cols) -->
+
+
+
+        <!-- داخل <form id="createInternalMemoForm" ...> -->
+        <div class="row g-4 align-items-start">
+
+            <div class="col-12 col-xl-5">
+                <div class="dip-card p-3 p-md-4 mb-4">
+                    <h6 class="fw-bold border-bottom pb-2 mb-3">
+                        <i class="bi bi-file-earmark-text me-1"></i>
+                        @(isRtl ? "بيانات ومحتوى المذكرة / التعميم" : "Memo / Circular Content")
+                    </h6>
+
+                    <div class="row g-3">
+                        <div class="col-sm-4">
+                            <label asp-for="Direction" class="form-label small fw-semibold">@(isRtl ? "الاتجاه" : "Direction")</label>
+                            <select asp-for="Direction"
+                                    class="form-select form-select-sm"
+                                    data-searchable="true"
+                                    data-placeholder="@(isRtl ? "اختر الاتجاه..." : "Select direction...")"
+                                    asp-items="Html.GetEnumSelectList<CorrespondenceDirection>()"></select>
+                        </div>
+
+                        <div class="col-sm-4">
+                            <label asp-for="DocumentType" class="form-label small fw-semibold">@(isRtl ? "نوع الوثيقة" : "Document Type")</label>
+                            <select asp-for="DocumentType"
+                                    class="form-select form-select-sm"
+                                    data-searchable="true"
+                                    data-placeholder="@(isRtl ? "اختر نوع الوثيقة..." : "Select document type...")"
+                                    asp-items="Html.GetEnumSelectList<DiplomaticDocumentType>()"></select>
+                        </div>
+
+                        <div class="col-sm-4">
+                            <label asp-for="Language" class="form-label small fw-semibold">@(isRtl ? "لغة التحرير" : "Language")</label>
+                            <select asp-for="Language"
+                                    class="form-select form-select-sm"
+                                    data-searchable="true"
+                                    data-placeholder="@(isRtl ? "اختر اللغة..." : "Select language...")">
+                                <option value="ar">@(isRtl ? "العربية (AR)" : "Arabic (AR)")</option>
+                                <option value="en">@(isRtl ? "الإنجليزية (EN)" : "English (EN)")</option>
+                                <option value="fr">@(isRtl ? "الفرنسية (FR)" : "French (FR)")</option>
+                            </select>
+                        </div>
+
+                        <div class="col-12">
+                            <label asp-for="SubjectAr" class="form-label small fw-semibold">
+                                @(isRtl ? "الموضوع (بالعربية)" : "Subject (Arabic)") <span class="text-danger">*</span>
+                            </label>
+                            <input asp-for="SubjectAr" class="form-control form-control-sm" required />
+                            <span asp-validation-for="SubjectAr" class="text-danger small"></span>
+                        </div>
+
+                        <div class="col-sm-6">
+                            <label asp-for="SubjectEn" class="form-label small fw-semibold">@(isRtl ? "الموضوع (بالإنجليزية)" : "Subject (English)")</label>
+                            <input asp-for="SubjectEn" class="form-control form-control-sm" />
+                        </div>
+
+                        <div class="col-sm-6">
+                            <label asp-for="SubjectFr" class="form-label small fw-semibold">@(isRtl ? "الموضوع (بالفرنسية)" : "Subject (French)")</label>
+                            <input asp-for="SubjectFr" class="form-control form-control-sm" />
+                        </div>
+
+                        <div class="col-12">
+                            <label asp-for="Summary" class="form-label small fw-semibold">@(isRtl ? "ملخص تنفيذي" : "Summary")</label>
+                            <textarea asp-for="Summary" rows="2" class="form-control form-control-sm"></textarea>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label asp-for="BodyHtml" class="form-label small fw-semibold mb-0">@(isRtl ? "نص المذكرة / التعميم" : "Body Content")</label>
+                                <span class="badge bg-light text-muted border d-none" id="bodyEditedBadge">
+                                    @(isRtl ? "معدّل يدويًا" : "Edited manually")
+                                </span>
+                            </div>
+                            <textarea asp-for="BodyHtml" rows="7" class="form-control form-control-sm" placeholder="@(isRtl ? "اكتب نص المذكرة أو التعميم..." : "Enter memo or circular body text...")"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <partial name="_DocumentTemplatePicker"
+                         view-data='@new ViewDataDictionary(ViewData) { ["IsRtl"] = isRtl, ["BodyTargetId"] = "BodyHtml" }' />
+
+                <!-- Attachments Card (Optional - can also upload later in Details) -->
+                <div class="dip-card p-3 p-md-4 mb-4">
+                    <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                        <h6 class="fw-bold mb-0">
+                            <i class="bi bi-paperclip me-1"></i>
+                            @(isRtl ? "المرفقات (اختياري)" : "Attachments (Optional)")
+                        </h6>
+                        <span class="small text-muted">
+                            @(isRtl ? "يمكنك تركها فارغة والرفع من صفحة التفاصيل" : "Optional — you can upload later in Details")
+                        </span>
+                    </div>
+
+                    <label for="internalFiles" class="form-label small">
+                        @(isRtl ? "إرفاق ملفات أو صور داعمة" : "Attach Supporting Files or Images")
+                    </label>
+                    <input id="internalFiles" type="file" name="files" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" class="form-control form-control-sm" />
+                    <div id="selectedFilesPreview" class="d-flex flex-wrap gap-2 mt-2"></div>
+                </div>
+            </div>
+        <!-- العمود الجانبي: المعاينة المباشرة الملازمة للكتابة -->
+        <div class="col-12 col-xl-5">
+            <aside class="position-sticky overflow-hidden rounded-4 border bg-white shadow-lg p-3 p-md-4" style="top: 1.25rem;">
+                <div class="mb-3 d-flex align-items-center justify-content-between border-bottom pb-2">
+                    <span class="d-flex align-items-center gap-2 small fw-bold text-success">
+                        <i class="bi bi-file-earmark-check text-warning"></i>
+                        <span>@(isRtl ? "معاينة المذكرة الرسمية المباشرة" : "Live Official Memo Preview")</span>
+                    </span>
+                    <span class="badge rounded-pill bg-success-subtle text-success">
+                        @(isRtl ? "شكل الطباعة والـ PDF" : "Print / PDF View")
+                    </span>
+                </div>
+
+                <div dir="@(isRtl ? "rtl" : "ltr")"
+                     class="position-relative overflow-hidden rounded-3 border bg-white p-4 text-dark shadow-sm"
+                     style="min-height: 520px;">
+                    <!-- علامة مائية -->
+                    <div aria-hidden="true"
+                         class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+                         style="pointer-events: none;">
+                        <span class="fw-bold text-dark opacity-10 user-select-none text-center"
+                              style="transform: rotate(-28deg); font-size: 3rem;">
+                            @(isRtl ? "مسودة غير مصدرة" : "DRAFT")
+                        </span>
+                    </div>
+
+                    <!-- الهيدر -->
+                    <header class="position-relative d-flex align-items-center justify-content-between gap-3 border-bottom border-2 border-success pb-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="d-flex align-items-center justify-content-center rounded-circle bg-white p-1 border shadow-sm"
+                                 style="width: 48px; height: 48px;">
+                                <img alt="الشعار الرسمي للمنظمة"
+                                     src="@Url.Content("~/images/arado-logo.png")"
+                                     class="w-100 h-100 rounded-circle"
+                                     style="object-fit: contain;" />
+                            </div>
+                            <div>
+                                <h2 class="h6 mb-0 fw-bold text-success">المنظمة العربية للتنمية الإدارية</h2>
+                                <p class="text-muted mb-0" style="font-size: 11px;">جامعة الدول العربية</p>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <span class="d-block text-muted" style="font-size: 11px;">@(isRtl ? "التاريخ:" : "Date:")</span>
+                            <span id="liveMemoDate" class="font-monospace small fw-semibold"></span>
+                        </div>
+                    </header>
+
+                    <!-- رقم القيد + الشارات -->
+                    <div class="position-relative mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+                        <div>
+                            <span class="text-muted">@(isRtl ? "رقم القيد: " : "Ref: ")</span>
+                            <span class="font-monospace fw-bold text-warning-emphasis">
+                                @(isRtl ? "يُحدد آلياً عند الاعتماد" : "Assigned on approval")
+                            </span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1">
+                            <span id="liveMemoClassification" class="badge bg-secondary-subtle text-dark border"></span>
+                            <span id="liveMemoPriority" class="badge bg-info-subtle text-dark border"></span>
+                        </div>
+                    </div>
+
+                    <!-- التوجيه -->
+                    <div id="liveMemoRouting" class="position-relative mt-2 small text-muted"></div>
+
+                    <!-- الموضوع -->
+                    <div class="position-relative mt-3 border-top border-bottom py-2">
+                        <span class="small fw-semibold text-muted">@(isRtl ? "الموضوع: " : "Subject: ")</span>
+                        <span id="liveMemoSubject" class="fw-bold text-dark">
+                            @(isRtl ? "(الموضوع قيد الكتابة...)" : "(Subject pending...)")
+                        </span>
+                    </div>
+
+                    <!-- الملخص (إن وجد) -->
+                    <div id="liveMemoSummaryBox" class="position-relative mt-2 small bg-light border rounded p-2 d-none">
+                        <strong class="text-muted">@(isRtl ? "ملخص: " : "Summary: ")</strong>
+                        <span id="liveMemoSummary"></span>
+                    </div>
+
+                    <!-- النص -->
+                    <div id="liveMemoBody"
+                         class="position-relative mt-3"
+                         style="white-space: pre-line; line-height: 1.9;">
+                        <span class="fst-italic text-muted">
+                            @(isRtl
+                                                        ? "سيظهر نص المذكرة هنا مباشرة وبشكل متناسق مع الترويسة والأختام أثناء كتابتك..."
+                                                        : "Memo body will appear here live as you type...")
+                        </span>
+                    </div>
+
+                    <!-- تعليمات التداول والمرفقات -->
+                    <div class="position-relative mt-4 pt-2 border-top small text-muted d-flex flex-wrap justify-content-between gap-2">
+                        <span id="liveMemoCaveats"></span>
+                        <span id="liveMemoFilesCount"></span>
+                    </div>
+                </div>
+            </aside>
+        </div>
+
+
+
+            <!-- العمود الأيسر/الرئيسي: الفورم -->
+            <div class="col-12 col-xl-5">
+                <!-- نفس كروت المحتوى + _DocumentTemplatePicker + المرفقات + التوجيه -->
+                <!-- Routing, Classification & Submit Column (4 cols) -->
+                    <div class="dip-card p-3 p-md-4 mb-4">
+                        <h6 class="fw-bold border-bottom pb-2 mb-3">
+                            <i class="bi bi-signpost-split me-1"></i>
+                            @(isRtl ? "التوجيه والتصنيف" : "Routing & Classification")
+                        </h6>
+
+                        <div class="row g-3">
+                            <div class="col-sm-6">
+                                <label asp-for="Classification" class="form-label small fw-semibold">@(isRtl ? "درجة السرية" : "Classification")</label>
+                                <select asp-for="Classification"
+                                        class="form-select form-select-sm"
+                                        data-searchable="true"
+                                        data-placeholder="@(isRtl ? "اختر السرية..." : "Select classification...")"
+                                        asp-items="Html.GetEnumSelectList<SecurityClassification>()"></select>
+                            </div>
+
+                            <div class="col-sm-6">
+                                <label asp-for="Priority" class="form-label small fw-semibold">@(isRtl ? "الأولوية" : "Priority")</label>
+                                <select asp-for="Priority"
+                                        class="form-select form-select-sm"
+                                        data-searchable="true"
+                                        data-placeholder="@(isRtl ? "اختر الأولوية..." : "Select priority...")"
+                                        asp-items="Html.GetEnumSelectList<PriorityLevel>()"></select>
+                            </div>
+
+
+                            <div class="col-12">
+                                <label asp-for="OriginDepartmentId" class="form-label small fw-semibold">
+                                    @(isRtl ? "من قسم" : "From Department")
+                                </label>
+                                <select asp-for="OriginDepartmentId"
+                                        id="originDeptSelect"
+                                        class="form-select form-select-sm"
+                                        data-searchable="true"
+                                        data-placeholder="@(isRtl ? "اختر القسم المصدر..." : "Select source department...")">
+                                    <option value="">@(isRtl ? "-- القسم الحالي / الافتراضي --" : "-- Current / Default Dept --")</option>
+                                    @foreach (var dept in departments)
+                                    {
+                                        <option value="@dept.DeptId">@dept.DeptName</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="col-12">
+                                <label for="deptSelect" class="form-label small fw-semibold">
+                                    @(isRtl ? "الإدارات المستهدفة" : "Target Departments")
+                                </label>
+                                <select id="deptSelect"
+                                        multiple
+                                        class="form-select form-select-sm"
+                                        data-searchable="true"
+                                        data-placeholder="@(isRtl ? "ابحث واختر الإدارات..." : "Search and select departments...")">
+                                    @foreach (var dept in departments)
+                                    {
+                                        <option value="@dept.DeptId">@dept.DeptName</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="col-12">
+                                <label for="empSelect" class="form-label small fw-semibold">
+                                    @(isRtl ? "الموظفون المستهدفون" : "Target Employees")
+                                </label>
+                                <select id="empSelect"
+                                        multiple
+                                        class="form-select form-select-sm"
+                                        data-searchable="true"
+                                        data-placeholder="@(isRtl ? "ابحث واختر الموظفين..." : "Search and select employees...")">
+                                    @foreach (var emp in employees)
+                                    {
+                                        <option value="@emp.EmpCode" data-dept-id="@emp.DepartmentId">
+                                            @emp.FullNameAr (@emp.EmpCode)
+                                        </option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="col-12">
+                                <label for="actionType" class="form-label small fw-semibold">@(isRtl ? "نوع الإجراء المطلوب" : "Action Type")</label>
+                                <select id="actionType"
+                                        name="actionType"
+                                        class="form-select form-select-sm"
+                                        data-searchable="true"
+                                        data-placeholder="@(isRtl ? "اختر نوع الإجراء..." : "Select action type...")"
+                                        asp-items="Html.GetEnumSelectList<RoutingActionType>()"></select>
+                            </div>
+
+                            <div class="col-12">
+                                <label asp-for="DueDate" class="form-label small fw-semibold">@(isRtl ? "موعد الاستحقاق (SLA)" : "Due Date")</label>
+                                <input asp-for="DueDate" type="date" class="form-control form-control-sm" />
+                            </div>
+
+                            <div class="col-12">
+                                <label asp-for="HandlingCaveats" class="form-label small fw-semibold">@(isRtl ? "تعليمات التداول" : "Handling Caveats")</label>
+                                <input asp-for="HandlingCaveats" class="form-control form-control-sm" placeholder="@(isRtl ? "مثال: للعلم الداخلي فقط" : "e.g. Internal use only")" />
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">@(isRtl ? "تعليمات التوجيه" : "Instructions")</label>
+                                <textarea name="instructions" rows="2" class="form-control form-control-sm"></textarea>
+                            </div>
+
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input type="checkbox" name="requiresDirectorApproval" value="true" class="form-check-input" id="requiresDirectorApproval" />
+                                    <label class="form-check-label small" for="requiresDirectorApproval">
+                                        @(isRtl ? "تتطلب اعتماد المدير / القيادة" : "Requires Director Approval")
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Optional Camera Capture -->
+                    <partial name="_AttachmentCameraCapture"
+                             view-data='@new ViewDataDictionary(ViewData) { ["CaptureScope"] = "Internal", ["FileInputId"] = "internalFiles", ["FilePrefix"] = "memo_scan_page_" }' />
+
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary fw-semibold">
+                            <i class="bi bi-send me-1"></i>
+                            @(isRtl ? "إرسال وحفظ المعاملة" : "Send & Register")
+                        </button>
+                        <a asp-controller="Correspondence" asp-action="Index" class="btn btn-outline-secondary">
+                            @(isRtl ? "إلغاء" : "Cancel")
+                        </a>
+                    </div>
+
+
+                </div>
+
+        
+        </div>
+
+
+
+
+      
+
+
+
+
+
+</form>
+
+
+
+
+
+
+
+<div id="correspondenceCreateBarcodeConfig"
+     class="d-none"
+     data-doc-type="MEMO"
+     data-ref-input-id="ReferenceNumber"
+     data-lang="@activeLang"></div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/correspondence-details.js" asp-append-version="true"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof window.initSearchableDropdowns === 'function') {
+                window.initSearchableDropdowns(document);
+            }
+
+            if (typeof initCorrespondenceScanModules === 'function') {
+                initCorrespondenceScanModules();
+            }
+
+            if (typeof initAllCameraAttachmentCaptures === 'function') {
+                initAllCameraAttachmentCaptures(document);
+            } else if (typeof initCameraAttachmentCapture === 'function') {
+                initCameraAttachmentCapture({
+                    fileInputId: 'internalFiles',
+                    startBtnId: 'btnStartCameraInternal',
+                    captureBtnId: 'btnCapturePhotoInternal',
+                    stopBtnId: 'btnStopCameraInternal',
+                    previewWrapperId: 'cameraPreviewWrapperInternal',
+                    videoId: 'cameraVideoInternal',
+                    canvasId: 'cameraCanvasInternal',
+                    pagesListId: 'capturedPagesListInternal',
+                    filePrefix: 'memo_scan_page_',
+                    lang: '@activeLang'
+                });
+            }
+
+            const bodyEl = document.getElementById('BodyHtml');
+            const badgeEl = document.getElementById('bodyEditedBadge');
+            bodyEl?.addEventListener('input', () => {
+                bodyEl.dataset.userEdited = '1';
+                badgeEl?.classList.remove('d-none');
+            });
+
+            // معاينة سريعة للصور المرفوعة (اختيارية)
+            const fileInput = document.getElementById('internalFiles');
+            const previewBox = document.getElementById('selectedFilesPreview');
+            fileInput?.addEventListener('change', () => {
+                if (!previewBox) return;
+                previewBox.innerHTML = '';
+                Array.from(fileInput.files || []).forEach(file => {
+                    const card = document.createElement('div');
+                    card.className = 'border rounded p-1 bg-light small';
+                    if (file.type.startsWith('image/')) {
+                        const img = document.createElement('img');
+                        img.src = URL.createObjectURL(file);
+                        img.style.width = '64px';
+                        img.style.height = '64px';
+                        img.style.objectFit = 'cover';
+                        img.className = 'rounded d-block mb-1';
+                        card.appendChild(img);
+                    }
+                    const label = document.createElement('div');
+                    label.textContent = file.name;
+                    label.style.maxWidth = '110px';
+                    label.className = 'text-truncate';
+                    card.appendChild(label);
+                    previewBox.appendChild(card);
+                });
+            });
+
+            const form = document.getElementById('createInternalMemoForm');
+            const deptSelect = document.getElementById('deptSelect');
+            const empSelect = document.getElementById('empSelect');
+            const deptCsvInput = document.getElementById('targetDepartmentIdsCsv');
+            const empCsvInput = document.getElementById('targetEmpCodesCsv');
+
+            function syncCsvValues() {
+                const deptVal = deptSelect?.tomselect ? deptSelect.tomselect.getValue() : Array.from(deptSelect?.selectedOptions || []).map(o => o.value);
+                const empVal = empSelect?.tomselect ? empSelect.tomselect.getValue() : Array.from(empSelect?.selectedOptions || []).map(o => o.value);
+
+                if (deptCsvInput) {
+                    deptCsvInput.value = (Array.isArray(deptVal) ? deptVal : [deptVal]).filter(Boolean).join(',');
+                }
+                if (empCsvInput) {
+                    empCsvInput.value = (Array.isArray(empVal) ? empVal : [empVal]).filter(Boolean).join(',');
+                }
+            }
+
+            form?.addEventListener('submit', syncCsvValues);
+        });
+    </script>
+}

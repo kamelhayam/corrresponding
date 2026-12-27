@@ -1,0 +1,675 @@
+﻿@model Web.Controllers.ManageUserFunctionsVm
+@using Web.Security
+
+@{
+    ViewData["Title"] = "إدارة صلاحيات الدوال للمستخدمين";
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+    var employees = Model.Employees ?? [];
+    var selectedFunctions = Model.SelectedFunctions ?? [];
+    var selectedEmpCodes = Model.SelectedEmpCodes ?? [];
+    var usersOverview = Model.UsersOverview ?? [];
+    var adminEmpCodes = Model.AdminEmpCodes ?? [];
+    var userFunctionsUrl = Url.Action("UserFunctions") ?? "/AdminPermissions/UserFunctions";
+}
+
+<div class="dip-card p-3 p-md-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="fw-bold mb-0">@ViewData["Title"]</h5>
+
+        @if (Model.AuditSummary is not null)
+        {
+            <div class="small text-muted border rounded px-3 py-1 bg-light">
+                عدد الدوال المفعّلة: <strong>@Model.AuditSummary.TotalCount</strong>
+                · آخر تعديل بواسطة: <strong>@Model.AuditSummary.GrantedByEmpCode</strong>
+                · <span>@Model.AuditSummary.GrantedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+            </div>
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            @successMessage
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="إغلاق"></button>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            @errorMessage
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="إغلاق"></button>
+        </div>
+    }
+
+    <!-- 1) إضافة مستخدم جديد بواسطة الأدمن -->
+    <div class="border rounded mb-4 bg-light overflow-hidden" data-section-key="create_user">
+        <div class="d-flex justify-content-between align-items-center px-3 py-2 bg-white border-bottom">
+            <h6 class="fw-bold mb-0">إضافة مستخدم جديد بواسطة الأدمن</h6>
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary btn-minimize"
+                    data-target="collapseCreateUser"
+                    aria-expanded="true">
+                تصغير
+            </button>
+        </div>
+      
+        
+        <div class="collapse show p-3" id="collapseCreateUser">
+            <form asp-action="CreateUser" method="post" class="row g-3" id="createUserForm">
+                @Html.AntiForgeryToken()
+
+
+
+
+                <div class="col-md-4">
+                    <label for="newUserEmpSearch" class="form-label fw-semibold">الموظف (بحث بالاسم أو الكود)</label>
+
+                    <div class="input-group input-group-sm mb-2">
+                        <input type="text"
+                               id="newUserEmpSearch"
+                               class="form-control"
+                               placeholder="ابحث عن موظف..."
+                               autocomplete="off" />
+                        <button type="button"
+                                class="btn btn-outline-secondary"
+                                id="btnClearNewUserEmpSearch"
+                                title="مسح البحث">
+                            مسح
+                        </button>
+                    </div>
+
+                    <select id="newUserEmpSelect" class="form-select" required>
+                        <option value="">-- اختر موظفاً --</option>
+                        @foreach (var emp in employees)
+                        {
+                            var isSelected = Model.NewUser?.EmpCode == emp.EmpCode;
+                            var hasAccount = usersOverview.Any(u => u.EmpCode == emp.EmpCode) || adminEmpCodes.Contains(emp.EmpCode);
+                            <option value="@emp.EmpCode"
+                                    data-search="@emp.FullNameAr @emp.EmpCode"
+                                    data-has-account="@(hasAccount ? "1" : "0")"
+                                    selected="@isSelected">
+                                @emp.FullNameAr (@emp.EmpCode)@(hasAccount ? " - مسجل" : "")
+                            </option>
+                        }
+                    </select>
+
+                    <div class="d-flex justify-content-between align-items-center mt-1">
+                        <small class="text-muted" id="newUserEmpCount"></small>
+                        <div class="form-check mb-0">
+                            <input type="checkbox" class="form-check-input" id="chkHideRegisteredEmps" />
+                            <label class="form-check-label small" for="chkHideRegisteredEmps">إخفاء المسجلين</label>
+                        </div>
+                    </div>
+
+                    <input type="hidden"
+                           name="NewUser.EmpCode"
+                           id="newUserEmpCodeHidden"
+                           value="@(Model.NewUser?.EmpCode > 0 ? Model.NewUser.EmpCode.ToString() : "")" />
+                </div>
+
+
+
+                <div class="col-md-3">
+                    <label for="newUserEmail" class="form-label fw-semibold">البريد الإلكتروني </label>
+                    <input id="newUserEmail"
+                           type="email"
+                           name="NewUser.Email"
+                           value="@Model.NewUser?.Email"
+                           class="form-control" />
+                </div>
+
+                <div class="col-md-3">
+                    <label for="newUserPassword" class="form-label fw-semibold">كلمة المرور</label>
+                    <input id="newUserPassword"
+                           type="password"
+                           name="NewUser.Password"
+                           class="form-control"
+                           required />
+                </div>
+
+                <div class="col-md-2 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        <input type="hidden" name="NewUser.MakeAdmin" value="false" />
+                        <input class="form-check-input"
+                               type="checkbox"
+                               name="NewUser.MakeAdmin"
+                               value="true"
+                               id="chkNewUserAdmin"
+                               checked="@(Model.NewUser?.MakeAdmin == true ? "checked" : null)" />
+                        <label class="form-check-label fw-semibold" for="chkNewUserAdmin">جعله Admin</label>
+                    </div>
+                </div>
+
+                <div class="col-12">
+                    <button type="submit" class="btn btn-success btn-sm">إنشاء المستخدم</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2) نموذج حفظ صلاحيات الدوال -->
+    <div class="border rounded mb-4 overflow-hidden" data-section-key="save_functions">
+        <div class="d-flex justify-content-between align-items-center px-3 py-2 bg-white border-bottom">
+            <h6 class="fw-bold mb-0">تعيين وحفظ صلاحيات الدوال</h6>
+@*             <button type="button"
+                    class="btn btn-sm btn-outline-secondary btn-minimize"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#collapseSaveFunctions"
+                    aria-expanded="true"
+                    aria-controls="collapseSaveFunctions">
+                تصغير
+            </button>
+ *@
+
+
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary btn-minimize"
+                    data-target="collapseSaveFunctions"
+                    aria-expanded="true">
+                تصغير
+            </button>
+        </div>
+
+        <div class="collapse show p-3" id="collapseSaveFunctions">
+            <form asp-action="SaveUserFunctions" method="post" class="row g-4" id="userFunctionsForm">
+                @Html.AntiForgeryToken()
+                <div asp-validation-summary="All" class="text-danger small"></div>
+
+                <!-- اختيار موظف واحد لعرض صلاحياته الحالية (مع بحث سريع) -->
+                <div class="col-md-4">
+                    <label for="quickEmpSearch" class="form-label fw-semibold">عرض صلاحيات موظف حالي</label>
+
+                    <div class="input-group input-group-sm mb-2">
+                        <input type="text"
+                               id="quickEmpSearch"
+                               class="form-control"
+                               placeholder="ابحث بالاسم أو الكود للعرض..."
+                               autocomplete="off" />
+                        <button type="button" class="btn btn-outline-secondary" id="btnClearQuickEmpSearch" title="مسح البحث">
+                            مسح
+                        </button>
+                    </div>
+
+                    <select id="quickEmpSelect" class="form-select">
+                        <option value="">-- اختر لعرض الصلاحيات --</option>
+                        @foreach (var emp in employees)
+                        {
+                            <option value="@emp.EmpCode"
+                                    data-search="@emp.FullNameAr @emp.EmpCode"
+                                    selected="@(emp.EmpCode == Model.SelectedEmpCode)">
+                                @emp.FullNameAr (@emp.EmpCode)
+                            </option>
+                        }
+                    </select>
+                    <div class="form-text">اكتب الاسم أو الكود لتصفية القائمة، ثم اختر الموظف لعرض صلاحياته وآخر تعديل.</div>
+                </div>
+
+                <!-- اختيار متعدد أو كل الموظفين للحفظ -->
+                <div class="col-md-8">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label class="form-label fw-semibold mb-0">الموظفون المستهدفون بالحفظ</label>
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <div class="form-check mb-0">
+                                <input type="hidden" name="SelectAllEmployees" value="false" />
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       name="SelectAllEmployees"
+                                       value="true"
+                                       id="chkAllEmployees"
+                                       checked="@(Model.SelectAllEmployees ? "checked" : null)" />
+                                <label class="form-check-label fw-semibold" for="chkAllEmployees">كل الموظفين</label>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnClearEmployees">
+                                إلغاء تحديد الموظفين
+                            </button>
+                        </div>
+                    </div>
+
+                    <input type="text"
+                           id="empSearchInput"
+                           class="form-control form-control-sm mb-2"
+                           placeholder="ابحث بالاسم أو الكود..." />
+
+                    <div class="border rounded p-2 bg-white" style="max-height: 240px; overflow-y: auto;" id="employeesBox">
+                        @foreach (var emp in employees)
+                        {
+                            var isChecked = Model.SelectAllEmployees
+                            || selectedEmpCodes.Contains(emp.EmpCode)
+                            || (selectedEmpCodes.Count == 0 && emp.EmpCode == Model.SelectedEmpCode);
+
+                            <div class="form-check emp-item py-1" data-search="@emp.FullNameAr @emp.EmpCode">
+                                <input class="form-check-input emp-checkbox"
+                                       type="checkbox"
+                                       name="SelectedEmpCodes"
+                                       value="@emp.EmpCode"
+                                       id="emp_@emp.EmpCode"
+                                       checked="@isChecked" />
+                                <label class="form-check-label" for="emp_@emp.EmpCode">
+                                    @emp.FullNameAr (@emp.EmpCode)
+                                </label>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- الدوال الوظيفية -->
+                <div class="col-12">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label class="form-label fw-semibold mb-0">الدوال المسموح إضافتها كصلاحية</label>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="btnSelectAllFn">
+                                تحديد الكل
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnClearAllFn">
+                                إلغاء الكل
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="row g-2">
+                        @foreach (var fn in CorrespondenceFunctions.All)
+                        {
+                            var isChecked = selectedFunctions.Contains(fn.Key);
+                            <div class="col-md-4">
+                                <div class="form-check border rounded p-2 h-100 bg-white">
+                                    <input class="form-check-input fn-checkbox"
+                                           type="checkbox"
+                                           name="SelectedFunctions"
+                                           value="@fn.Key"
+                                           id="fn_@fn.Key"
+                                           checked="@isChecked" />
+                                    <label class="form-check-label" for="fn_@fn.Key">
+                                        @fn.TitleAr
+                                        <div class="text-muted small">@fn.RoleName</div>
+                                    </label>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="col-12 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">حفظ الصلاحيات المختارة</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3) جدول عرض المستخدمين وصلاحياتهم وإدارة دور Admin -->
+    <div class="border rounded overflow-hidden" data-section-key="users_overview">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 bg-white border-bottom">
+            <div>
+                <h6 class="fw-bold mb-0">المستخدمون وصلاحياتهم الحالية</h6>
+                <small class="text-muted">
+                    إجمالي المستخدمين الذين لديهم صلاحيات مسجلة: <strong>@usersOverview.Count</strong>
+                </small>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+               
+                
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="filterAdminOnly" />
+                    <label class="form-check-label small fw-semibold" for="filterAdminOnly">Admin فقط</label>
+                </div>
+                <input type="text"
+                       id="overviewSearch"
+                       class="form-control form-control-sm"
+                       style="max-width: 280px;"
+                       placeholder="ابحث باسم الموظف أو الكود أو الصلاحية..." />
+        @*         <button type="button"
+                        class="btn btn-sm btn-outline-secondary btn-minimize"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#collapseUsersOverview"
+                        aria-expanded="true"
+                        aria-controls="collapseUsersOverview">
+                    تصغير
+                </button> *@
+
+
+
+
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary btn-minimize"
+                        data-target="collapseUsersOverview"
+                        aria-expanded="true">
+                    تصغير
+                </button>
+            </div>
+        </div>
+
+        <div class="collapse show p-3" id="collapseUsersOverview">
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover align-middle mb-0" id="usersOverviewTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 90px;">الكود</th>
+                            <th style="width: 220px;">الموظف</th>
+                            <th style="width: 95px;">العدد</th>
+                            <th>الصلاحيات الممنوحة</th>
+                            <th style="width: 175px;">آخر تعديل</th>
+                            <th style="width: 130px;" class="text-center">دور Admin</th>
+                            <th style="width: 95px;">إجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (usersOverview.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-4">لا توجد صلاحيات مسجلة لأي مستخدم حتى الآن.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var row in usersOverview)
+                            {
+                                var searchBlob = $"{row.EmpCode} {row.FullNameAr} {string.Join(" ", row.FunctionTitlesAr)}";
+                                var isSelectedRow = row.EmpCode == Model.SelectedEmpCode;
+                                var isAdmin = adminEmpCodes.Contains(row.EmpCode);
+                                <tr class="overview-row @(isSelectedRow ? "table-active" : "")" data-is-admin="@(isAdmin ? "1" : "0")" data-search="@searchBlob">
+                                    <td class="fw-semibold">@row.EmpCode</td>
+                                    <td>@row.FullNameAr</td>
+                                    <td>
+                                        <span class="badge bg-primary rounded-pill">@row.PermissionsCount</span>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @foreach (var title in row.FunctionTitlesAr)
+                                            {
+                                                <span class="badge bg-light text-dark border">@title</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="small text-muted">
+                                        @if (row.LastGrantedAtUtc.HasValue)
+                                        {
+                                            <div>بواسطة: <strong>@row.LastGrantedByEmpCode</strong></div>
+                                            <div>@row.LastGrantedAtUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</div>
+                                        }
+                                    </td>
+                                    <td class="text-center">
+                                        <form asp-action="SetAdminRole" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="empCode" value="@row.EmpCode" />
+                                            <input type="hidden" name="makeAdmin" value="@(isAdmin ? "false" : "true")" />
+                                           
+                                            <button type="submit" class="btn btn-sm @(isAdmin ? "btn-warning" : "btn-outline-dark")">
+                                                @(isAdmin ? "إلغاء Admin" : "جعله Admin")
+                                            </button>
+                                        </form>
+                                    </td>
+                               
+                                    <td class="text-nowrap">
+                                        <a class="btn btn-sm btn-outline-primary"
+                                           href="@userFunctionsUrl?empCode=@row.EmpCode">
+                                            تعديل
+                                        </a>
+                                        <form asp-action="DeleteUser" method="post" class="d-inline"
+                                              onsubmit="return confirm('هل أنت متأكد من حذف المستخدم (@row.EmpCode) وجميع صلاحياته؟');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="empCode" value="@row.EmpCode" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">حذف</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const baseUrl = '@userFunctionsUrl';
+            const fnCheckboxes = () => Array.from(document.querySelectorAll('.fn-checkbox'));
+            const empCheckboxes = () => Array.from(document.querySelectorAll('.emp-checkbox'));
+            const chkAllEmp = document.getElementById('chkAllEmployees');
+
+            // تصغير / توسيع الأقسام مع حفظ الحالة في localStorage
+            document.querySelectorAll('[data-section-key]').forEach(section => {
+                const key = 'adminPermsCollapse_' + section.getAttribute('data-section-key');
+                const collapseEl = section.querySelector('.collapse');
+                const btn = section.querySelector('.btn-minimize');
+                if (!collapseEl || !btn) return;
+
+                const updateLabel = (isOpen) => {
+                    btn.textContent = isOpen ? 'تصغير' : 'توسيع';
+                    btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                };
+
+                const savedState = localStorage.getItem(key);
+                if (savedState === 'collapsed') {
+                    collapseEl.classList.remove('show');
+                    updateLabel(false);
+                } else {
+                    updateLabel(true);
+                }
+
+                collapseEl.addEventListener('shown.bs.collapse', () => {
+                    localStorage.setItem(key, 'expanded');
+                    updateLabel(true);
+                });
+
+                collapseEl.addEventListener('hidden.bs.collapse', () => {
+                    localStorage.setItem(key, 'collapsed');
+                    updateLabel(false);
+                });
+            });
+
+            // بحث واختيار موظف لإنشاء حساب جديد
+                 const newUserSelect = document.getElementById('newUserEmpSelect');
+        const newUserSearch = document.getElementById('newUserEmpSearch');
+        const newUserHidden = document.getElementById('newUserEmpCodeHidden');
+        const createUserForm = document.getElementById('createUserForm');
+        const clearNewUserEmpSearch = document.getElementById('btnClearNewUserEmpSearch');
+        const hideRegisteredEmps = document.getElementById('chkHideRegisteredEmps');
+        const newUserEmpCount = document.getElementById('newUserEmpCount');
+
+        const normalizeAr = (str) => (str || '')
+            .toLowerCase()
+            .replace(/[أإآ]/g, 'ا')
+            .replace(/ة/g, 'ه')
+            .replace(/ى/g, 'ي')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        const newUserOptions = newUserSelect
+            ? Array.from(newUserSelect.options).slice(1).map(opt => ({
+                value: opt.value,
+                text: opt.text,
+                search: normalizeAr(opt.getAttribute('data-search') || opt.text),
+                hasAccount: opt.getAttribute('data-has-account') === '1'
+            }))
+            : [];
+
+        const renderNewUserOptions = () => {
+            if (!newUserSelect) return;
+
+            const q = normalizeAr(newUserSearch?.value);
+            const hideRegistered = Boolean(hideRegisteredEmps?.checked);
+            const currentVal = newUserHidden?.value || newUserSelect.value;
+
+            const filtered = newUserOptions.filter(o => {
+                if (o.value === currentVal) return true;
+                const matchesQuery = !q || o.search.includes(q);
+                const matchesReg = !hideRegistered || !o.hasAccount;
+                return matchesQuery && matchesReg;
+            });
+
+            while (newUserSelect.options.length > 1) {
+                newUserSelect.remove(1);
+            }
+
+            filtered.forEach(o => {
+                const opt = new Option(o.text, o.value, false, o.value === currentVal);
+                newUserSelect.add(opt);
+            });
+
+            if (newUserEmpCount) {
+                newUserEmpCount.textContent = `النتائج: ${filtered.length} من ${newUserOptions.length}`;
+            }
+        };
+
+        newUserSearch?.addEventListener('input', renderNewUserOptions);
+        hideRegisteredEmps?.addEventListener('change', renderNewUserOptions);
+
+        clearNewUserEmpSearch?.addEventListener('click', () => {
+            if (newUserSearch) newUserSearch.value = '';
+            renderNewUserOptions();
+            newUserSearch?.focus();
+        });
+
+        newUserSelect?.addEventListener('change', () => {
+            if (newUserHidden) newUserHidden.value = newUserSelect.value;
+        });
+
+        createUserForm?.addEventListener('submit', (e) => {
+            const val = (newUserHidden?.value || newUserSelect?.value || '').trim();
+            if (!val) {
+                e.preventDefault();
+                newUserSelect?.focus();
+            } else if (newUserHidden) {
+                newUserHidden.value = val;
+            }
+        });
+
+        renderNewUserOptions();
+
+
+
+            // بحث وتصفية قائمة الموظف الواحد للعرض
+            const quickSelect = document.getElementById('quickEmpSelect');
+            const quickSearch = document.getElementById('quickEmpSearch');
+            const quickOptions = quickSelect
+                ? Array.from(quickSelect.options).slice(1).map(opt => ({
+                    value: opt.value,
+                    text: opt.text,
+                    search: (opt.getAttribute('data-search') || opt.text).toLowerCase(),
+                    selected: opt.selected
+                }))
+                : [];
+
+            const renderQuickOptions = (query) => {
+                if (!quickSelect) return;
+                const q = (query || '').trim().toLowerCase();
+                const currentVal = quickSelect.value;
+
+                while (quickSelect.options.length > 1) {
+                    quickSelect.remove(1);
+                }
+
+                quickOptions
+                    .filter(o => !q || o.search.includes(q) || o.value === currentVal)
+                    .forEach(o => {
+                        const opt = new Option(o.text, o.value, false, o.value === currentVal);
+                        quickSelect.add(opt);
+                    });
+            };
+
+            quickSearch?.addEventListener('input', (e) => renderQuickOptions(e.target.value));
+
+            document.getElementById('btnClearQuickEmpSearch')?.addEventListener('click', () => {
+                if (quickSearch) quickSearch.value = '';
+                renderQuickOptions('');
+            });
+
+            quickSelect?.addEventListener('change', () => {
+                if (!quickSelect.value) return;
+                const sep = baseUrl.includes('?') ? '&' : '?';
+                location.href = `${baseUrl}${sep}empCode=${encodeURIComponent(quickSelect.value)}`;
+            });
+
+            // تحديد / إلغاء الكل للدوال
+            document.getElementById('btnSelectAllFn')?.addEventListener('click', () => {
+                fnCheckboxes().forEach(cb => { cb.checked = true; });
+            });
+
+            document.getElementById('btnClearAllFn')?.addEventListener('click', () => {
+                fnCheckboxes().forEach(cb => { cb.checked = false; });
+            });
+
+            // تحديد / إلغاء الكل للموظفين
+            chkAllEmp?.addEventListener('change', () => {
+                empCheckboxes().forEach(cb => { cb.checked = chkAllEmp.checked; });
+            });
+
+            document.getElementById('btnClearEmployees')?.addEventListener('click', () => {
+                if (chkAllEmp) chkAllEmp.checked = false;
+                empCheckboxes().forEach(cb => { cb.checked = false; });
+            });
+
+            // بحث في قائمة الموظفين المستهدفين
+            document.getElementById('empSearchInput')?.addEventListener('input', (e) => {
+                const q = (e.target.value || '').trim().toLowerCase();
+                document.querySelectorAll('.emp-item').forEach(item => {
+                    const txt = (item.getAttribute('data-search') || '').toLowerCase();
+                    item.style.display = !q || txt.includes(q) ? '' : 'none';
+                });
+            });
+
+            // بحث في جدول المستخدمين وصلاحياتهم
+            // document.getElementById('overviewSearch')?.addEventListener('input', (e) => {
+            //     const q = (e.target.value || '').trim().toLowerCase();
+            //     document.querySelectorAll('#usersOverviewTable .overview-row').forEach(tr => {
+            //         const txt = (tr.getAttribute('data-search') || '').toLowerCase();
+            //         tr.style.display = !q || txt.includes(q) ? '' : 'none';
+            //     });
+            // });
+
+                    const overviewSearch = document.getElementById('overviewSearch');
+        const filterAdminOnly = document.getElementById('filterAdminOnly');
+
+        const applyOverviewFilters = () => {
+            const q = (overviewSearch?.value || '').trim().toLowerCase();
+            const adminOnly = Boolean(filterAdminOnly?.checked);
+
+            document.querySelectorAll('#usersOverviewTable .overview-row').forEach(tr => {
+                const txt = (tr.getAttribute('data-search') || '').toLowerCase();
+                const isAdmin = tr.getAttribute('data-is-admin') === '1';
+
+                const matchesText = !q || txt.includes(q);
+                const matchesAdmin = !adminOnly || isAdmin;
+
+                tr.style.display = matchesText && matchesAdmin ? '' : 'none';
+            });
+        };
+
+        overviewSearch?.addEventListener('input', applyOverviewFilters);
+        filterAdminOnly?.addEventListener('change', applyOverviewFilters);
+
+
+
+                    document.querySelectorAll('[data-section-key]').forEach(section => {
+            const sectionKey = section.getAttribute('data-section-key');
+            const storageKey = 'adminPermsMin_' + sectionKey;
+            const btn = section.querySelector('.btn-minimize');
+            const targetId = btn?.getAttribute('data-target');
+            const bodyEl = targetId ? document.getElementById(targetId) : section.querySelector('.collapse');
+            if (!bodyEl || !btn) return;
+
+            // إزالة كلاس collapse بتاع Bootstrap عشان ميتعارضش مع التحكم المباشر
+            bodyEl.classList.remove('collapse', 'show');
+
+            const applyState = (isMinimized) => {
+                bodyEl.classList.toggle('d-none', isMinimized);
+                btn.textContent = isMinimized ? 'توسيع' : 'تصغير';
+                btn.setAttribute('aria-expanded', (!isMinimized).toString());
+            };
+
+            applyState(localStorage.getItem(storageKey) === '1');
+
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                const nextMinimized = !bodyEl.classList.contains('d-none');
+                localStorage.setItem(storageKey, nextMinimized ? '1' : '0');
+                applyState(nextMinimized);
+            });
+        });
+        })();
+    </script>
+}

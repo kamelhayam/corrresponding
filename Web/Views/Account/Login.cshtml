@@ -1,0 +1,675 @@
+﻿@using System.Globalization
+
+@model Web.Models.LoginVm
+@{
+    Layout = null;
+
+    
+    var supportedLangs = new[] { "ar", "en" };
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var cultureLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+
+    var activeLang =
+        supportedLangs.Contains(langParam) ? langParam :
+        supportedLangs.Contains(cookieLang ?? "") ? cookieLang! :
+        supportedLangs.Contains(cultureLang) ? cultureLang : "ar";
+
+    var isAr = activeLang == "ar";
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    var dir = isAr ? "rtl" : "ltr";
+    var loggedOut = TempData["LoggedOut"] != null;
+
+    string T(string ar, string en) => isAr ? ar : en;
+
+}
+<!DOCTYPE html>
+<html lang="@(isAr ? "ar" : "en")" dir="@dir">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@T("تسجيل الدخول", "Sign in") — @T("إدارة المراسلات الدبلوماسية", "Diplomatic Correspondence")</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+    @if (isAr)
+    {
+        <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.rtl.min.css" />
+    }
+    else
+    {
+        <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    }
+
+    <style>
+        :root {
+            --navy: #0c1f3a;
+            --navy-dark: #071324;
+            --navy-light: #16335e;
+            --gold: #c59b27;
+            --gold-light: #f3d272;
+            --text: #142033;
+            --muted: #5c6b82;
+            --border: #d9e0ea;
+        }
+
+        html, body {
+            height: 100%;
+        }
+
+        body {
+            margin: 0;
+            color: var(--text);
+            background: #ffffff;
+            font-family: 'IBM Plex Sans Arabic', 'Cairo', 'Inter', Tahoma, 'Segoe UI', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .auth-wrap {
+            min-height: 100vh;
+            display: flex;
+        }
+
+        /* ---------- Brand panel ---------- */
+        .auth-side {
+            position: relative;
+            flex: 1 1 55%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 3rem 3.5rem;
+            color: #fff;
+            overflow: hidden;
+            background: radial-gradient(900px 500px at 85% -10%, rgba(197,155,39,.22), transparent 60%), linear-gradient(150deg, var(--navy-light) 0%, var(--navy) 55%, var(--navy-dark) 100%);
+        }
+
+            .auth-side::before,
+            .auth-side::after {
+                content: "";
+                position: absolute;
+                border: 1px solid rgba(255,255,255,.07);
+                border-radius: 50%;
+                pointer-events: none;
+            }
+
+            .auth-side::before {
+                width: 620px;
+                height: 620px;
+                bottom: -260px;
+                inset-inline-end: -180px;
+            }
+
+            .auth-side::after {
+                width: 380px;
+                height: 380px;
+                bottom: -120px;
+                inset-inline-end: -60px;
+                border-color: rgba(197,155,39,.18);
+            }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: .9rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .emblem {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            display: grid;
+            place-items: center;
+            background: linear-gradient(135deg, #1b3f73 0%, #0e2445 100%);
+            border: 1px solid rgba(243,210,114,.55);
+            color: var(--gold-light);
+            box-shadow: 0 8px 24px rgba(0,0,0,.28);
+        }
+
+            .emblem svg {
+                width: 28px;
+                height: 28px;
+            }
+
+        .brand-name {
+            font-weight: 700;
+            font-size: 1.05rem;
+            letter-spacing: .2px;
+        }
+
+        .brand-sub {
+            font-size: .78rem;
+            color: #b7c5da;
+        }
+
+        .hero {
+            position: relative;
+            z-index: 1;
+            max-width: 520px;
+        }
+
+            .hero h1 {
+                font-size: 2.1rem;
+                font-weight: 700;
+                line-height: 1.35;
+                margin: 0 0 1rem;
+            }
+
+                .hero h1 span {
+                    color: var(--gold-light);
+                }
+
+            .hero p {
+                color: #c7d3e6;
+                font-size: 1rem;
+                line-height: 1.9;
+                margin: 0 0 2rem;
+            }
+
+        .features {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: grid;
+            gap: .9rem;
+        }
+
+            .features li {
+                display: flex;
+                align-items: center;
+                gap: .75rem;
+                color: #e3eaf5;
+                font-size: .95rem;
+            }
+
+            .features .tick {
+                flex: 0 0 26px;
+                width: 26px;
+                height: 26px;
+                border-radius: 50%;
+                display: grid;
+                place-items: center;
+                background: rgba(197,155,39,.16);
+                color: var(--gold-light);
+                border: 1px solid rgba(243,210,114,.35);
+            }
+
+                .features .tick svg {
+                    width: 14px;
+                    height: 14px;
+                }
+
+        .side-foot {
+            position: relative;
+            z-index: 1;
+            font-size: .8rem;
+            color: #93a5c0;
+        }
+
+        /* ---------- Form panel ---------- */
+        .auth-main {
+            flex: 1 1 45%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 2rem 1.5rem;
+            background: #ffffff;
+            position: relative;
+        }
+
+        .lang-switch {
+            position: absolute;
+            top: 1.25rem;
+            inset-inline-end: 1.5rem;
+            font-size: .85rem;
+            display: flex;
+            gap: .35rem;
+            align-items: center;
+        }
+
+            .lang-switch a {
+                color: var(--muted);
+                text-decoration: none;
+                padding: .15rem .5rem;
+                border-radius: 6px;
+            }
+
+                .lang-switch a.active {
+                    color: var(--navy);
+                    font-weight: 700;
+                    background: #eef2f7;
+                }
+
+                .lang-switch a:hover {
+                    color: var(--navy);
+                }
+
+        .form-box {
+            width: 100%;
+            max-width: 410px;
+        }
+
+        .mobile-brand {
+            display: none;
+            align-items: center;
+            gap: .75rem;
+            margin-bottom: 2rem;
+        }
+
+            .mobile-brand .brand-name {
+                color: var(--navy);
+            }
+
+            .mobile-brand .brand-sub {
+                color: var(--muted);
+            }
+
+        .form-box h2 {
+            font-size: 1.65rem;
+            font-weight: 700;
+            color: var(--navy);
+            margin: 0 0 .35rem;
+        }
+
+        .form-box .lead-text {
+            color: var(--muted);
+            margin: 0 0 1.75rem;
+            font-size: .95rem;
+        }
+
+        .alert-box {
+            display: flex;
+            gap: .6rem;
+            align-items: flex-start;
+            padding: .8rem 1rem;
+            border-radius: 10px;
+            font-size: .9rem;
+            margin-bottom: 1.25rem;
+        }
+
+            .alert-box svg {
+                flex: 0 0 18px;
+                width: 18px;
+                height: 18px;
+                margin-top: 2px;
+            }
+
+        .alert-error {
+            background: #fdf0f0;
+            color: #9b1c1c;
+            border: 1px solid #f5c6c6;
+        }
+
+        .alert-success {
+            background: #eefaf2;
+            color: #17623a;
+            border: 1px solid #bfe6cd;
+        }
+
+        .alert-box ul {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .field {
+            margin-bottom: 1.15rem;
+        }
+
+            .field label {
+                display: block;
+                font-size: .85rem;
+                font-weight: 600;
+                color: var(--text);
+                margin-bottom: .4rem;
+            }
+
+        .input-wrap {
+            position: relative;
+        }
+
+            .input-wrap .icon {
+                position: absolute;
+                top: 50%;
+                transform: translateY(-50%);
+                inset-inline-start: 14px;
+                width: 18px;
+                height: 18px;
+                color: #8b99ae;
+                pointer-events: none;
+            }
+
+            .input-wrap input.form-control {
+                height: 48px;
+                padding-inline-start: 44px;
+                padding-inline-end: 44px;
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                font-size: .98rem;
+                background: #fbfcfe;
+                transition: border-color .15s, box-shadow .15s, background .15s;
+            }
+
+                .input-wrap input.form-control:focus {
+                    background: #fff;
+                    border-color: var(--navy-light);
+                    box-shadow: 0 0 0 4px rgba(22,51,94,.12);
+                }
+
+        .toggle-pass {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            inset-inline-end: 8px;
+            width: 34px;
+            height: 34px;
+            border: 0;
+            background: transparent;
+            color: #8b99ae;
+            border-radius: 8px;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+        }
+
+            .toggle-pass:hover {
+                color: var(--navy);
+                background: #eef2f7;
+            }
+
+            .toggle-pass svg {
+                width: 18px;
+                height: 18px;
+            }
+
+        .field-error {
+            display: block;
+            color: #b42318;
+            font-size: .8rem;
+            margin-top: .3rem;
+        }
+
+        .row-options {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: .25rem 0 1.5rem;
+            font-size: .88rem;
+        }
+
+            .row-options .form-check-input:checked {
+                background-color: var(--navy);
+                border-color: var(--navy);
+            }
+
+            .row-options .form-check-label {
+                color: var(--muted);
+            }
+
+        .btn-signin {
+            width: 100%;
+            height: 50px;
+            border: 0;
+            border-radius: 10px;
+            color: #fff;
+            font-weight: 700;
+            font-size: 1rem;
+            letter-spacing: .2px;
+            background: linear-gradient(135deg, var(--navy-light) 0%, var(--navy) 100%);
+            box-shadow: 0 8px 20px rgba(12,31,58,.25);
+            border-bottom: 3px solid var(--gold);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: .6rem;
+            transition: transform .12s, box-shadow .12s, filter .12s;
+        }
+
+            .btn-signin:hover {
+                filter: brightness(1.08);
+                box-shadow: 0 10px 24px rgba(12,31,58,.32);
+            }
+
+            .btn-signin:active {
+                transform: translateY(1px);
+            }
+
+            .btn-signin:disabled {
+                opacity: .75;
+                cursor: wait;
+            }
+
+        .spinner {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            border: 2px solid rgba(255,255,255,.4);
+            border-top-color: #fff;
+            animation: spin .7s linear infinite;
+            display: none;
+        }
+
+        .btn-signin.loading .spinner {
+            display: inline-block;
+        }
+
+        @@keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .secure-note {
+            margin-top: 1.5rem;
+            display: flex;
+            gap: .5rem;
+            align-items: center;
+            justify-content: center;
+            color: var(--muted);
+            font-size: .8rem;
+        }
+
+            .secure-note svg {
+                width: 15px;
+                height: 15px;
+                color: var(--gold);
+            }
+
+        .main-foot {
+            margin-top: 2.5rem;
+            font-size: .78rem;
+            color: #9aa7bb;
+            text-align: center;
+        }
+
+        @@media (max-width: 991.98px) {
+            .auth-side {
+                display: none;
+            }
+
+            .auth-main {
+                flex: 1 1 100%;
+                background: linear-gradient(180deg, #f3f5f8 0%, #ffffff 40%);
+            }
+
+            .mobile-brand {
+                display: flex;
+            }
+
+            .form-box {
+                background: #fff;
+                padding: 1.75rem;
+                border-radius: 16px;
+                box-shadow: 0 10px 30px rgba(12,31,58,.08);
+                border: 1px solid #e8edf4;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-wrap">
+
+        <!-- ============ Brand panel ============ -->
+        <aside class="auth-side">
+            <div class="brand">
+                <span class="emblem">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9c-2.6-2.7-4-5.7-4-9s1.4-6.3 4-9z" /></svg>
+                </span>
+                <div>
+                    <div class="brand-name">@T("إدارة المراسلات الدبلوماسية", "Diplomatic Correspondence")</div>
+                    <div class="brand-sub">@T("الوارد والصادر والمذكرات الداخلية", "Incoming, outgoing & internal protocol")</div>
+                </div>
+            </div>
+
+            <div class="hero">
+                <h1>@T("منظومة موحّدة لإدارة", "One secure system for") <span>@T("المراسلات الرسمية", "official correspondence")</span></h1>
+                <p>
+                    @T("قيد، وإحالة، واعتماد، وأرشفة كافة المعاملات الرسمية في مكان واحد، مع سجل تدقيق كامل لكل إجراء.",
+                    "Register, route, approve and archive every official document in one place, with a complete audit trail of each action.")
+                </p>
+
+                <ul class="features">
+                    <li>
+                        <span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg></span>
+                        @T("ترقيم موحّد وتتبّع لحظي لحالة المعاملة", "Unified numbering and live status tracking")
+                    </li>
+                    <li>
+                        <span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg></span>
+                        @T("صلاحيات واعتماد حسب الدور والتصنيف الأمني", "Role-based approval and security classification")
+                    </li>
+                    <li>
+                        <span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg></span>
+                        @T("أرشفة آمنة للمرفقات مع التحقق من سلامتها", "Secure attachment archive with integrity checks")
+                    </li>
+                </ul>
+            </div>
+
+            <div class="side-foot">© @DateTime.Now.Year  @T("جميع الحقوق محفوظة", "All rights reserved")</div>
+        </aside>
+
+        <!-- ============ Form panel ============ -->
+        <main class="auth-main">
+            <div class="lang-switch">
+                <a asp-controller="Home"
+                   asp-action="SetLanguage"
+                   asp-route-culture="ar"
+                   asp-route-returnUrl="@returnUrl"
+                   class="@(isAr ? "active" : "")">AR</a>
+                <a asp-controller="Home"
+                   asp-action="SetLanguage"
+                   asp-route-culture="en"
+                   asp-route-returnUrl="@returnUrl"
+                   class="@(!isAr ? "active" : "")">EN</a>
+            </div>
+            <div class="form-box">
+                <div class="mobile-brand">
+                    <span class="emblem">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9c-2.6-2.7-4-5.7-4-9s1.4-6.3 4-9z" /></svg>
+                    </span>
+                    <div>
+                        <div class="brand-name">@T("إدارة المراسلات الدبلوماسية", "Diplomatic Correspondence")</div>
+                        <div class="brand-sub">@T("الوارد والصادر والمذكرات", "Incoming & outgoing protocol")</div>
+                    </div>
+                </div>
+
+                <h2>@T("تسجيل الدخول", "Welcome back")</h2>
+                <p class="lead-text">@T("أدخل بيانات حسابك للوصول إلى النظام.", "Sign in with your account to continue.")</p>
+
+                @if (loggedOut)
+                {
+                    <div class="alert-box alert-success" role="status">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l3 3 5-6" /></svg>
+                        <div>@T("تم تسجيل الخروج بنجاح.", "You have been signed out.")</div>
+                    </div>
+                }
+
+                @if (!ViewData.ModelState.IsValid && ViewData.ModelState.Values.Any(v => v.Errors.Count > 0))
+                {
+                    <div class="alert-box alert-error" role="alert">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5M12 16.2v.1" /></svg>
+                        <div asp-validation-summary="ModelOnly" class="m-0"></div>
+                    </div>
+                }
+
+                <form asp-action="Login" asp-route-lang="@(isAr ? "ar" : "en")" method="post" id="loginForm" novalidate>
+                    <input type="hidden" asp-for="ReturnUrl" />
+
+                    <div class="field">
+                        <label asp-for="UserName">@T("اسم المستخدم", "Username")</label>
+                        <div class="input-wrap">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></svg>
+                            <input asp-for="UserName" class="form-control" autocomplete="username" autofocus required />
+                        </div>
+                        <span asp-validation-for="UserName" class="field-error"></span>
+                    </div>
+
+                    <div class="field">
+                        <label asp-for="Password">@T("كلمة المرور", "Password")</label>
+                        <div class="input-wrap">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V7a4 4 0 018 0v3" /></svg>
+                            <input asp-for="Password" class="form-control" autocomplete="current-password" required />
+                            <button type="button" class="toggle-pass" id="togglePass" aria-label="@T("إظهار / إخفاء كلمة المرور", "Show / hide password")">
+                                <svg id="eyeOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+                                <svg id="eyeOff" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 6.2A10.7 10.7 0 0112 5c6.5 0 10 7 10 7a17 17 0 01-3.2 4.2M6.6 6.7C3.8 8.5 2 12 2 12s3.5 7 10 7c1.7 0 3.2-.4 4.5-1M9.9 9.9a3 3 0 004.2 4.2" /></svg>
+                            </button>
+                        </div>
+                        <span asp-validation-for="Password" class="field-error"></span>
+                    </div>
+
+                    <div class="row-options">
+                        <div class="form-check m-0">
+                            <input asp-for="RememberMe" class="form-check-input" />
+                            <label asp-for="RememberMe" class="form-check-label">@T("تذكرني", "Remember me")</label>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-signin" id="btnSignin">
+                        <span class="spinner"></span>
+                        <span>@T("دخول", "Sign in")</span>
+                    </button>
+                </form>
+
+                <div class="secure-note">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z" /><path d="M9 12l2 2 4-4" /></svg>
+                    <span>@T("اتصال آمن — جميع الإجراءات مسجّلة", "Secure connection — all actions are logged")</span>
+                </div>
+            </div>
+
+            <div class="main-foot">© @DateTime.Now.Year  @T("إدارة المراسلات الدبلوماسية", "Diplomatic Correspondence System")</div>
+        </main>
+    </div>
+
+    <script>
+        (function () {
+            var pass = document.getElementById('Password');
+            var toggle = document.getElementById('togglePass');
+            var eyeOn = document.getElementById('eyeOn');
+            var eyeOff = document.getElementById('eyeOff');
+
+            toggle.addEventListener('click', function () {
+                var show = pass.type === 'password';
+                pass.type = show ? 'text' : 'password';
+                eyeOn.style.display = show ? 'none' : '';
+                eyeOff.style.display = show ? '' : 'none';
+                pass.focus();
+            });
+
+            var form = document.getElementById('loginForm');
+            var btn = document.getElementById('btnSignin');
+            form.addEventListener('submit', function (e) {
+                if (!form.checkValidity()) {
+                    e.preventDefault();
+                    form.reportValidity();
+                    return;
+                }
+                btn.classList.add('loading');
+                btn.disabled = true;
+            });
+        })();
+    </script>
+</body>
+</html>

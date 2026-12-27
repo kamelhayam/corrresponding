@@ -1,0 +1,255 @@
+﻿@using Domain.Entities
+@using System.Text.Json
+@model IReadOnlyList<CorrespondenceAiInsight>
+
+@{
+    ViewData["Title"] = "التلخيص والتصنيف الذكي (AI)";
+    var correspondences = ViewBag.Correspondences as IReadOnlyList<Correspondence> ?? [];
+    var selectedId = ViewBag.SelectedCorrespondenceId as int?;
+}
+
+<div class="dip-card p-3 p-md-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">@ViewData["Title"]</h5>
+        <span class="badge bg-secondary">السجلات: @Model.Count</span>
+    </div>
+
+    @if (TempData["SuccessMessage"] is string ok)
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            @ok
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <form asp-action="Analyze" method="post" class="row g-2 border rounded p-3 mb-4 bg-light">
+        @Html.AntiForgeryToken()
+        <div class="col-md-7">
+            <label class="form-label fw-semibold">اختر معاملة لتحليلها</label>
+            <select name="correspondenceId" class="form-select" required>
+                <option value="">-- اختر المعاملة --</option>
+                @foreach (var c in correspondences)
+                {
+                    <option value="@c.Id" selected="@(selectedId == c.Id)">@c.ReferenceNumber - @c.SubjectAr</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+            <div class="form-check mb-2">
+                <input type="checkbox" name="applySuggestions" value="true" id="applySuggestions" class="form-check-input" />
+                <label for="applySuggestions" class="form-check-label small">تطبيق التصنيف والأولوية المقترحة</label>
+            </div>
+        </div>
+        <div class="col-md-2 d-flex align-items-end">
+            <button type="submit" class="btn btn-primary w-100">تحليل الآن</button>
+        </div>
+    </form>
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>المعاملة</th>
+                    <th>الملخص</th>
+                    <th>التصنيف</th>
+                    <th>الأولوية</th>
+                    <th>الإدارة المقترحة</th>
+                    <th>الثقة</th>
+                    <th>التاريخ</th>
+                    <th>التفاصيل</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">لا توجد تحليلات مسجلة بعد.</td></tr>
+                }
+                else
+                {
+                    @foreach (var item in Model)
+                    {
+                        var payload = JsonSerializer.Serialize(new
+                        {
+                            reference = item.Correspondence?.ReferenceNumber ?? $"#{item.CorrespondenceId}",
+                            subject = item.Correspondence?.SubjectAr ?? "",
+                            provider = item.Provider,
+                            summary = item.SummaryAr,
+                            brief = item.ExecutiveBriefAr,
+                            classification = item.SuggestedClassification,
+                            priority = item.SuggestedPriority,
+                            department = item.SuggestedDepartmentHint,
+                            confidence = item.ConfidencePercent,
+                            actions = item.ExtractedActionItems ?? "",
+                            keywords = item.KeywordsJson ?? "[]",
+                            risks = item.RiskFlagsJson ?? "[]",
+                            draftReply = item.DraftReplyAr ?? "",
+                            createdAt = item.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                        });
+
+                        <tr>
+                            <td class="text-nowrap fw-semibold">@(item.Correspondence?.ReferenceNumber ?? $"#{item.CorrespondenceId}")</td>
+                            <td>@item.SummaryAr</td>
+                            <td><span class="badge bg-info text-dark">@item.SuggestedClassification</span></td>
+                            <td><span class="badge bg-warning text-dark">@item.SuggestedPriority</span></td>
+                            <td>@item.SuggestedDepartmentHint</td>
+                            <td class="text-nowrap">@item.ConfidencePercent%</td>
+                            <td class="text-nowrap">@item.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                            <td class="text-nowrap">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary js-ai-details"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#aiInsightModal"
+                                        data-payload="@payload">
+                                    عرض التفاصيل
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal تفاصيل التحليل الذكي -->
+<div class="modal fade" id="aiInsightModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold" id="aiModalTitle">تفاصيل التحليل الذكي</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-2 small text-muted" id="aiModalMeta"></div>
+
+                <div class="mb-3">
+                    <div class="fw-semibold mb-1">الملخص</div>
+                    <div class="p-2 border rounded bg-light" id="aiModalSummary"></div>
+                </div>
+
+                <div class="mb-3" id="aiModalBriefWrap">
+                    <div class="fw-semibold mb-1">الموجز التنفيذي</div>
+                    <div class="p-2 border rounded bg-white small" id="aiModalBrief"></div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="fw-semibold mb-1">الكلمات المفتاحية</div>
+                        <div id="aiModalKeywords" class="d-flex flex-wrap gap-1"></div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="fw-semibold mb-1">المخاطر والتنبيهات</div>
+                        <ul id="aiModalRisks" class="small mb-0 ps-3"></ul>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <div class="fw-semibold mb-1">البنود والإجراءات المقترحة</div>
+                    <div class="p-2 border rounded bg-light small" id="aiModalActions"></div>
+                </div>
+
+                <div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-semibold">مسودة الرد المقترحة</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="copyDraftBtn">نسخ المسودة</button>
+                    </div>
+                    <textarea id="aiModalDraft" class="form-control" rows="4" readonly></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إغلاق</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const parseJsonArray = (raw) => {
+                if (!raw) return [];
+                try {
+                    const parsed = JSON.parse(raw);
+                    return Array.isArray(parsed) ? parsed : [];
+                } catch {
+                    return [];
+                }
+            };
+
+            const modalEl = document.getElementById('aiInsightModal');
+            const copyBtn = document.getElementById('copyDraftBtn');
+            const draftEl = document.getElementById('aiModalDraft');
+
+            modalEl?.addEventListener('show.bs.modal', (event) => {
+                const btn = event.relatedTarget;
+                const rawPayload = btn?.getAttribute('data-payload');
+                if (!rawPayload) return;
+
+                let data;
+                try {
+                    data = JSON.parse(rawPayload);
+                } catch {
+                    return;
+                }
+
+                document.getElementById('aiModalTitle').textContent = `تفاصيل التحليل — ${data.reference ?? ''}`;
+                document.getElementById('aiModalMeta').textContent =
+                    `المزود: ${data.provider ?? '-'} | التصنيف: ${data.classification ?? '-'} | الأولوية: ${data.priority ?? '-'} | الإدارة: ${data.department ?? '-'} | الثقة: ${data.confidence ?? 0}% | ${data.createdAt ?? ''}`;
+
+                document.getElementById('aiModalSummary').textContent = data.summary || '-';
+
+                const briefWrap = document.getElementById('aiModalBriefWrap');
+                const briefEl = document.getElementById('aiModalBrief');
+                if (data.brief) {
+                    briefEl.textContent = data.brief;
+                    briefWrap.classList.remove('d-none');
+                } else {
+                    briefWrap.classList.add('d-none');
+                }
+
+                const kwContainer = document.getElementById('aiModalKeywords');
+                kwContainer.innerHTML = '';
+                const keywords = parseJsonArray(data.keywords);
+                if (keywords.length === 0) {
+                    kwContainer.innerHTML = '<span class="text-muted small">لا توجد كلمات مفتاحية</span>';
+                } else {
+                    for (const k of keywords) {
+                        const span = document.createElement('span');
+                        span.className = 'badge bg-secondary';
+                        span.textContent = k;
+                        kwContainer.appendChild(span);
+                    }
+                }
+
+                const risksList = document.getElementById('aiModalRisks');
+                risksList.innerHTML = '';
+                const risks = parseJsonArray(data.risks);
+                if (risks.length === 0) {
+                    risksList.innerHTML = '<li class="text-muted">لا توجد مخاطر مسجلة</li>';
+                } else {
+                    for (const r of risks) {
+                        const li = document.createElement('li');
+                        li.className = 'text-danger';
+                        li.textContent = r;
+                        risksList.appendChild(li);
+                    }
+                }
+
+                document.getElementById('aiModalActions').textContent = data.actions || '-';
+                draftEl.value = data.draftReply || '';
+            });
+
+            copyBtn?.addEventListener('click', async () => {
+                if (!draftEl.value) return;
+                try {
+                    await navigator.clipboard.writeText(draftEl.value);
+                    copyBtn.textContent = 'تم النسخ';
+                    setTimeout(() => { copyBtn.textContent = 'نسخ المسودة'; }, 1500);
+                } catch {
+                    draftEl.select();
+                    document.execCommand('copy');
+                }
+            });
+        })();
+    </script>
+}

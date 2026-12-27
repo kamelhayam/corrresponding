@@ -1,0 +1,136 @@
+﻿@using Domain.Entities
+@{
+    var templates = ViewBag.DocumentTemplates as IEnumerable<DocumentTemplate> ?? Enumerable.Empty<DocumentTemplate>();
+    var isRtl = ViewData["IsRtl"] as bool? ?? true;
+    var bodyTargetId = ViewData["BodyTargetId"]?.ToString() ?? "BodyHtml";
+}
+
+<div class="dip-card p-3 mb-4 border" id="templatePickerBox">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-7">
+            <label for="DocumentTemplateId" class="form-label small fw-semibold mb-1">
+                @(isRtl ? "قالب الخطاب / نوع المراسلة (30 قالبًا)" : "Document Template (30 Types)")
+            </label>
+            <select id="DocumentTemplateId" name="DocumentTemplateId" class="form-select form-select-sm" data-searchable="true">
+                <option value="">@(isRtl ? "-- بدون قالب (كتابة حرة) --" : "-- No template (free text) --")</option>
+                @foreach (var t in templates)
+                {
+                    <option value="@t.Id"
+                            data-stamp="@t.StampLabel"
+                            data-color="@t.StampColorHex"
+                            data-greeting="@t.DefaultGreeting"
+                            data-body="@t.DefaultBody"
+                            data-closing="@t.DefaultClosing">
+                        @t.Id - @(isRtl? t.NameAr: t.NameEn) (@t.Direction)
+                    </option>
+                }
+            </select>
+        </div>
+        <div class="col-md-5">
+            <label for="StampText" class="form-label small fw-semibold mb-1">
+                @(isRtl ? "نص الختم" : "Stamp Label")
+            </label>
+            <input id="StampText" name="StampText" type="text" class="form-control form-control-sm" />
+            <input id="StampColorHex" name="StampColorHex" type="hidden" value="#155b4b" />
+        </div>
+    </div>
+
+    <!-- معاينة القالب المختار عند التغيير (لا يمسح النص إلا بزر) -->
+    <div id="templatePreviewPanel" class="mt-3 p-3 rounded bg-light border d-none">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <span class="small fw-bold text-success">
+                <i class="bi bi-eye me-1"></i>
+                @(isRtl ? "معاينة القالب المختار" : "Selected Template Preview")
+            </span>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" id="btnTemplateUse" class="btn btn-sm btn-primary">
+                    @(isRtl ? "استبدال النص بالقالب" : "Replace Body")
+                </button>
+                <button type="button" id="btnTemplateAppend" class="btn btn-sm btn-outline-primary">
+                    @(isRtl ? "إدراج في النهاية" : "Append to Body")
+                </button>
+                <button type="button" id="btnTemplateDismiss" class="btn btn-sm btn-outline-secondary">
+                    @(isRtl ? "إخفاء المعاينة" : "Hide")
+                </button>
+            </div>
+        </div>
+        <textarea id="templatePreviewText" rows="4" class="form-control form-control-sm bg-white"
+                  placeholder="@(isRtl ? "يمكنك تعديل نص القالب هنا قبل إضافته..." : "Edit template text before applying...")"></textarea>
+    </div>
+</div>
+
+<script>
+    (() => {
+        const sel = document.getElementById('DocumentTemplateId');
+        const bodyEl = document.getElementById('@bodyTargetId');
+        const stampEl = document.getElementById('StampText');
+        const colorEl = document.getElementById('StampColorHex');
+        const panel = document.getElementById('templatePreviewPanel');
+        const previewText = document.getElementById('templatePreviewText');
+        const btnUse = document.getElementById('btnTemplateUse');
+        const btnAppend = document.getElementById('btnTemplateAppend');
+        const btnDismiss = document.getElementById('btnTemplateDismiss');
+
+        if (!sel || !bodyEl) return;
+
+        function composeFromOption(opt) {
+            return [opt.dataset.greeting, opt.dataset.body, opt.dataset.closing]
+                .filter(Boolean)
+                .join('\n\n');
+        }
+
+        sel.addEventListener('change', () => {
+            const opt = sel.options[sel.selectedIndex];
+            if (!opt || !opt.value) {
+                panel?.classList.add('d-none');
+                return;
+            }
+
+            if (stampEl && !stampEl.dataset.userEdited) {
+                stampEl.value = opt.dataset.stamp || '';
+            }
+            if (colorEl) {
+                colorEl.value = opt.dataset.color || '#155b4b';
+            }
+
+            const composed = composeFromOption(opt);
+            if (previewText) previewText.value = composed;
+            panel?.classList.remove('d-none');
+
+            // لو النص فاضي ولم يُعدّل يدويًا، نملأه مرة واحدة كمساعدة
+            if (!bodyEl.value.trim() && bodyEl.dataset.userEdited !== '1' && composed) {
+                bodyEl.value = composed;
+                bodyEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
+            document.dispatchEvent(new CustomEvent('arado:templateChanged', { detail: opt.dataset }));
+        });
+
+        stampEl?.addEventListener('input', () => {
+            stampEl.dataset.userEdited = '1';
+        });
+
+        btnUse?.addEventListener('click', () => {
+            if (!previewText) return;
+            bodyEl.value = previewText.value;
+            bodyEl.dataset.userEdited = '1';
+            bodyEl.dispatchEvent(new Event('input', { bubbles: true }));
+            bodyEl.focus();
+        });
+
+        btnAppend?.addEventListener('click', () => {
+            if (!previewText || !previewText.value.trim()) return;
+            bodyEl.value = bodyEl.value.trim()
+                ? `${bodyEl.value.trimEnd()}\n\n${previewText.value.trim()}`
+                : previewText.value.trim();
+            bodyEl.dataset.userEdited = '1';
+            bodyEl.dispatchEvent(new Event('input', { bubbles: true }));
+            bodyEl.focus();
+        });
+
+        btnDismiss?.addEventListener('click', () => {
+            panel?.classList.add('d-none');
+        });
+    })();
+</script>
+

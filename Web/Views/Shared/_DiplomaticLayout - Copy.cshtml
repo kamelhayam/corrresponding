@@ -1,0 +1,716 @@
+﻿@using System.Globalization
+@using Web.Security
+@{
+    var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+    // var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    // var activeLang = !string.IsNullOrWhiteSpace(langParam) ? langParam : (culture is "en" or "fr" ? culture : "ar");
+
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+
+    var successMessage = TempData["SuccessMessage"]?.ToString();
+    var errorMessage = TempData["ErrorMessage"]?.ToString();
+
+    var userFullName = User.FindFirst("FullName")?.Value;
+    if (string.IsNullOrWhiteSpace(userFullName)) userFullName = User.Identity?.Name ?? "";
+    var userEmpCode = User.FindFirst("EmpCode")?.Value ?? "";
+    var userInitial = string.IsNullOrWhiteSpace(userFullName) ? "?" : userFullName.Trim().Substring(0, 1).ToUpperInvariant();
+
+
+
+    var supportedLangs = new[] { "ar", "en", "fr" };
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var cultureLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+
+    var activeLang =
+        supportedLangs.Contains(langParam) ? langParam :
+        supportedLangs.Contains(cookieLang ?? "") ? cookieLang! :
+        supportedLangs.Contains(cultureLang) ? cultureLang : "ar";
+    var isRtl = activeLang == "ar";
+    var dir = isRtl ? "rtl" : "ltr";
+
+
+
+
+
+    var pageTitle = ViewData["Title"]?.ToString() ??
+                    (isRtl ? "نظام إدارة المراسلات الدبلوماسية" : "Diplomatic Correspondence System");
+
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+
+    string userRoleLabel =
+    User.IsInRole("Admin") ? (isRtl ? "مدير النظام" : "Administrator") :
+    User.IsInRole("Director") ? (isRtl ? "معتمد / مدير" : "Director") :
+    User.IsInRole("Registrar") ? (isRtl ? "مسؤول القيد" : "Registrar") :
+                                 (isRtl ? "موظف" : "Employee");
+    bool canManageadminSettings =
+    User.IsInRole("SuperAdmin") ||
+    User.IsInRole("Admin");
+
+
+}
+
+
+
+<!DOCTYPE html>
+<html lang="@activeLang" dir="@dir">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@pageTitle — @(isRtl ? "المنظومة الدبلوماسية" : "IDCMS")</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    @if (isRtl)
+    {
+        <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    }
+    else
+    {
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+    }
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/@(isRtl ? "bootstrap.rtl.min.css" : "bootstrap.min.css")" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.4.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet" />
+
+    <style>
+        :root {
+            --dip-navy: #0c1f3a;
+            --dip-navy-dark: #071324;
+            --dip-navy-light: #16335e;
+            --dip-gold: #c59b27;
+            --dip-gold-soft: rgba(197, 155, 39, 0.14);
+            --dip-bg: #f3f5f8;
+            --dip-surface: #ffffff;
+            --dip-border: #e1e6ee;
+            --dip-text: #142033;
+            --dip-muted: #5c6b82;
+            --dip-sidebar-w: 268px;
+        }
+
+        html, body {
+            height: 100%;
+            background-color: var(--dip-bg);
+            color: var(--dip-text);
+            font-family: @(isRtl ? "'IBM Plex Sans Arabic', 'Cairo', sans-serif" : "'Inter', 'Plus Jakarta Sans', sans-serif");
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Top Protocol Classification Bar */
+        .protocol-bar {
+            background: var(--dip-navy-dark);
+            color: #d6deeb;
+            font-size: 0.75rem;
+            letter-spacing: 0.02em;
+            border-bottom: 1px solid rgba(197, 155, 39, 0.35);
+        }
+
+        .protocol-badge {
+            background: var(--dip-gold-soft);
+            color: #f0cf6b;
+            border: 1px solid rgba(197, 155, 39, 0.45);
+            font-weight: 600;
+            padding: 0.15rem 0.55rem;
+            border-radius: 999px;
+        }
+
+        /* Main Top Header */
+        .dip-topbar {
+            background: var(--dip-navy);
+            color: #ffffff;
+            min-height: 64px;
+            border-bottom: 2px solid var(--dip-gold);
+            box-shadow: 0 4px 18px rgba(7, 19, 36, 0.12);
+            z-index: 1030;
+        }
+
+        .brand-emblem {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #1b3f73 0%, #0e2445 100%);
+            border: 1px solid rgba(197, 155, 39, 0.65);
+            color: #f3d272;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            flex-shrink: 0;
+        }
+
+        .brand-title {
+            font-weight: 700;
+            font-size: 1rem;
+            line-height: 1.15;
+            color: #ffffff;
+        }
+
+        .brand-subtitle {
+            font-size: 0.72rem;
+            color: #b7c5da;
+        }
+
+        /* Desktop Sidebar */
+        .dip-sidebar {
+            width: var(--dip-sidebar-w);
+            background: var(--dip-surface);
+            border-inline-end: 1px solid var(--dip-border);
+            min-height: calc(100vh - 96px);
+            flex-shrink: 0;
+        }
+
+        .nav-section-label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--dip-muted);
+            padding: 1rem 1.15rem 0.4rem;
+        }
+
+        .dip-nav-link {
+            display: flex;
+            align-items: center;
+            gap: 0.7rem;
+            padding: 0.65rem 1.15rem;
+            margin: 0.12rem 0.6rem;
+            border-radius: 8px;
+            color: #26364d;
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: all 0.15s ease;
+        }
+
+            .dip-nav-link i {
+                font-size: 1.05rem;
+                color: var(--dip-muted);
+            }
+
+            .dip-nav-link:hover {
+                background: #eef2f7;
+                color: var(--dip-navy);
+            }
+
+            .dip-nav-link.active {
+                background: var(--dip-navy);
+                color: #ffffff;
+                font-weight: 600;
+            }
+
+                .dip-nav-link.active i {
+                    color: #f3d272;
+                }
+
+        /* Workspace Content */
+        .dip-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .dip-content {
+            flex: 1;
+            padding: 1.25rem;
+        }
+
+        .dip-card {
+            background: var(--dip-surface);
+            border: 1px solid var(--dip-border);
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(12, 31, 58, 0.04);
+        }
+
+        .dip-footer {
+            background: var(--dip-surface);
+            border-top: 1px solid var(--dip-border);
+            color: var(--dip-muted);
+            font-size: 0.78rem;
+        }
+
+        /* Tom Select RTL & Bootstrap 5 Integration */
+        .ts-wrapper.form-select,
+        .ts-wrapper.form-select-sm {
+            padding: 0;
+            border: 0;
+            background: transparent;
+            box-shadow: none;
+        }
+
+            .ts-wrapper.form-select-sm .ts-control {
+                min-height: calc(1.5em + 0.5rem + 2px);
+                padding-top: 0.25rem;
+                padding-bottom: 0.25rem;
+                font-size: 0.875rem;
+            }
+
+        .ts-wrapper.rtl .ts-control,
+        .ts-wrapper.rtl .ts-dropdown,
+        .ts-wrapper.rtl .ts-dropdown .option,
+        .ts-wrapper.rtl .ts-control > input {
+            direction: rtl;
+            text-align: right;
+        }
+
+        /* Mobile & Tablet Optimizations */
+        @@media (max-width: 991.98px) {
+            .dip-sidebar {
+                display: none;
+            }
+
+            .dip-content {
+                padding: 0.85rem;
+            }
+
+            .brand-title {
+                font-size: 0.9rem;
+            }
+        }
+
+        @@media (max-width: 575.98px) {
+            .btn {
+                min-height: 40px;
+            }
+
+            .table {
+                font-size: 0.84rem;
+            }
+        }
+
+        .status-badge {
+            font-weight: 600;
+            padding: 0.35em 0.65em;
+            border-radius: 6px;
+            font-size: 0.78rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+
+        .status-registered {
+            background-color: #e0f2fe;
+            color: #0369a1;
+            border: 1px solid #bae6fd;
+        }
+
+        .status-pending-approval {
+            background-color: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fde68a;
+        }
+
+        .status-in-progress {
+            background-color: #ede9fe;
+            color: #5b21b6;
+            border: 1px solid #ddd6fe;
+        }
+
+        .status-under-review {
+            background-color: #ffedd5;
+            color: #9a3412;
+            border: 1px solid #fed7aa;
+        }
+
+        .status-dispatched {
+            background-color: #dcfce7;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+        }
+
+        .status-closed {
+            background-color: #e2e8f0;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+        }
+
+        .status-rejected {
+            background-color: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+        }
+    </style>
+
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body>
+    <!-- Top Diplomatic Classification & Environment Strip -->
+    <div class="protocol-bar py-1 px-3 d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center gap-2 text-truncate">
+            <span class="protocol-badge">
+                <i class="bi bi-shield-lock-fill me-1"></i>
+                @(isRtl ? "مراسلات دبلوماسية رسمية" : "OFFICIAL DIPLOMATIC REGISTRY")
+            </span>
+            <span class="d-none d-md-inline text-truncate">
+                @(isRtl ? "منظومة القيد والتوجيه والاعتماد المؤسسي" : "Registry, Routing & Protocol Dispatch Portal")
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a asp-controller="Home"
+               asp-action="SetLanguage"
+               asp-route-culture="ar"
+               asp-route-returnUrl="@returnUrl"
+               class="text-decoration-none @(activeLang == "ar" ? "text-warning fw-bold" : "text-light")">عربي</a>
+            <span class="text-secondary">|</span>
+            <a asp-controller="Home"
+               asp-action="SetLanguage"
+               asp-route-culture="en"
+               asp-route-returnUrl="@returnUrl"
+               class="text-decoration-none @(activeLang == "en" ? "text-warning fw-bold" : "text-light")">EN</a>
+            <span class="text-secondary">|</span>
+            <a asp-controller="Home"
+               asp-action="SetLanguage"
+               asp-route-culture="fr"
+               asp-route-returnUrl="@returnUrl"
+               class="text-decoration-none @(activeLang == "fr" ? "text-warning fw-bold" : "text-light")">FR</a>
+        </div>
+    </div>
+
+    <!-- Primary Top Header -->
+    <header class="dip-topbar navbar navbar-dark sticky-top px-3">
+        <div class="d-flex align-items-center gap-2">
+            <button class="btn btn-outline-light d-lg-none border-0 px-2"
+                    type="button"
+                    data-bs-toggle="offcanvas"
+                    data-bs-target="#mobileDiplomaticDrawer"
+                    aria-controls="mobileDiplomaticDrawer"
+                    aria-label="Toggle navigation">
+                <i class="bi bi-list fs-4"></i>
+            </button>
+
+            <a asp-controller="Correspondence" asp-action="Index" class="d-flex align-items-center gap-2 text-decoration-none">
+                <span class="brand-emblem">
+                    <i class="bi bi-globe2"></i>
+                </span>
+                <div>
+                    <div class="brand-title">@(isRtl ? "إدارة المراسلات الدبلوماسية" : "Diplomatic Correspondence")</div>
+                    <div class="brand-subtitle d-none d-sm-block">
+                        @(isRtl ? "البوابة الموحدة للوارد والصادر والمذكرات" : "Incoming, Outgoing & Internal Protocol")
+                    </div>
+                </div>
+            </a>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 gap-sm-3">
+            <a asp-controller="Correspondence" asp-action="CreateIncoming" class="btn btn-sm btn-warning fw-semibold d-none d-sm-inline-flex align-items-center gap-1">
+                <i class="bi bi-envelope-plus"></i>
+                <span>@(isRtl ? "قيد وارد" : "Register Incoming")</span>
+            </a>
+
+            <div class="dropdown">
+                <button class="btn btn-sm btn-outline-light dropdown-toggle d-flex align-items-center gap-2 border-secondary-subtle"
+                        type="button"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false">
+                    <span class="d-inline-grid rounded-circle fw-bold text-dark"
+                          style="width:26px;height:26px;place-items:center;background:#f3d272;font-size:.8rem;">@userInitial</span>
+                    <span class="d-none d-md-inline">@userFullName</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="min-width:250px;">
+                    <li class="px-3 py-2">
+                        <div class="fw-semibold">@userFullName</div>
+                        <div class="small text-muted">
+                            @userRoleLabel
+                            @if (!string.IsNullOrEmpty(userEmpCode))
+                            {
+                                <span> · @(isRtl ? "الرمز الوظيفي" : "Emp.") @userEmpCode</span>
+                            }
+                        </div>
+                    </li>
+                    <li><hr class="dropdown-divider" /></li>
+                    <li>
+                        <a class="dropdown-item" asp-controller="Correspondence" asp-action="MyInbox">
+                            <i class="bi bi-person-check me-2"></i>@(isRtl ? "صندوقي والاعتمادات" : "My Inbox & Approvals")
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item" asp-controller="Correspondence" asp-action="Index">
+                            <i class="bi bi-inbox me-2"></i>@(isRtl ? "سجل المعاملات" : "Correspondence Registry")
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item" asp-controller="Correspondence" asp-action="CreateIncoming">
+                            <i class="bi bi-file-earmark-plus me-2"></i>@(isRtl ? "تسجيل وارد خارجي" : "New Incoming")
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider" /></li>
+                    <li>
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                            <button type="submit" class="dropdown-item text-danger fw-semibold">
+                                <i class="bi bi-box-arrow-right me-2"></i>@(isRtl ? "تسجيل الخروج" : "Sign out")
+                            </button>
+                        </form>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </header>
+
+    <!-- Offcanvas Drawer for Mobile & Tablet (< 992px) -->
+    <div class="offcanvas offcanvas-@(isRtl ? "end" : "start")"
+         tabindex="-1"
+         id="mobileDiplomaticDrawer"
+         aria-labelledby="mobileDiplomaticDrawerLabel">
+        <div class="offcanvas-header" style="background: var(--dip-navy); color: #fff; border-bottom: 2px solid var(--dip-gold);">
+            <div class="d-flex align-items-center gap-2">
+                <span class="brand-emblem"><i class="bi bi-globe2"></i></span>
+                <h6 class="offcanvas-title mb-0 fw-bold" id="mobileDiplomaticDrawerLabel">
+                    @(isRtl ? "القائمة الدبلوماسية" : "Diplomatic Menu")
+                </h6>
+            </div>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body p-0">
+            <div class="nav-section-label">@(isRtl ? "المتابعة والسجل" : "Overview & Registry")</div>
+            <a asp-controller="Correspondence" asp-action="Index"
+               class="dip-nav-link @(currentController == "Correspondence" && currentAction == "Index" ? "active" : "")">
+                <i class="bi bi-journal-text"></i>
+                <span>@(isRtl ? "سجل المراسلات" : "Correspondence Registry")</span>
+            </a>
+            <a asp-controller="Correspondence" asp-action="MyInbox"
+               class="dip-nav-link @(currentController == "Correspondence" && currentAction == "MyInbox" ? "active" : "")">
+                <i class="bi bi-person-check"></i>
+                <span>@(isRtl ? "صندوقي والاعتمادات" : "My Inbox & Approvals")</span>
+            </a>
+
+            <div class="nav-section-label">@(isRtl ? "العمليات الدبلوماسية" : "Workflow Actions")</div>
+            <a asp-controller="Correspondence" asp-action="CreateIncoming"
+               class="dip-nav-link @(currentController == "Correspondence" && currentAction == "CreateIncoming" ? "active" : "")">
+                <i class="bi bi-box-arrow-in-down-left"></i>
+                <span>@(isRtl ? "تسجيل وارد خارجي" : "Register Incoming")</span>
+            </a>
+            <a asp-controller="Correspondence" asp-action="CreateOutgoingDraft"
+               class="dip-nav-link @(currentController == "Correspondence" && currentAction == "CreateOutgoingDraft" ? "active" : "")">
+                <i class="bi bi-file-earmark-text"></i>
+                <span>@(isRtl ? "مسودة صادر خارجي" : "Outgoing Draft")</span>
+            </a>
+            <a asp-controller="Correspondence" asp-action="CreateInternalMemo"
+               class="dip-nav-link @(currentController == "Correspondence" && currentAction == "CreateInternalMemo" ? "active" : "")">
+                <i class="bi bi-chat-left-text"></i>
+                <span>@(isRtl ? "مذكرة داخلية / تعميم" : "Internal Memo / Circular")</span>
+            </a>
+
+            <div class="nav-section-label">@(isRtl ? "الجهات الخارجية" : "External Entities")</div>
+            <a asp-controller="Organizations" asp-action="Index"
+               class="dip-nav-link @(currentController == "Organizations" ? "active" : "")">
+                <i class="bi bi-building"></i>
+                <span>@(isRtl ? "دليل الجهات والبعثات" : "Organizations Directory")</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- Workspace Shell: Sidebar (Desktop) + Content -->
+    <div class="d-flex">
+        <aside class="dip-sidebar d-none d-lg-block">
+            <div class="nav-section-label">@(isRtl ? "المتابعة والسجل" : "Overview & Registry")</div>
+            <a asp-controller="Correspondence" asp-action="Index"
+               class="dip-nav-link @(currentController == "Correspondence" && currentAction == "Index" ? "active" : "")">
+                <i class="bi bi-journal-text"></i>
+                <span>@(isRtl ? "سجل المراسلات" : "Correspondence Registry")</span>
+            </a>
+            <a asp-controller="Correspondence" asp-action="MyInbox"
+               class="dip-nav-link @(currentController == "Correspondence" && currentAction == "MyInbox" ? "active" : "")">
+                <i class="bi bi-person-check"></i>
+                <span>@(isRtl ? "صندوقي والاعتمادات" : "My Inbox & Approvals")</span>
+            </a>
+
+            <div class="nav-section-label">@(isRtl ? "العمليات الدبلوماسية" : "Workflow Actions")</div>
+            <a asp-controller="Correspondence" asp-action="CreateIncoming"
+               class="dip-nav-link @(currentController == "Correspondence" && currentAction == "CreateIncoming" ? "active" : "")">
+                <i class="bi bi-box-arrow-in-down-left"></i>
+                <span>@(isRtl ? "تسجيل وارد خارجي" : "Register Incoming")</span>
+            </a>
+            <a asp-controller="Correspondence" asp-action="CreateOutgoingDraft"
+               class="dip-nav-link @(currentController == "Correspondence" && currentAction == "CreateOutgoingDraft" ? "active" : "")">
+                <i class="bi bi-file-earmark-text"></i>
+                <span>@(isRtl ? "مسودة صادر خارجي" : "Outgoing Draft")</span>
+            </a>
+            <a asp-controller="Correspondence" asp-action="CreateInternalMemo"
+               class="dip-nav-link @(currentController == "Correspondence" && currentAction == "CreateInternalMemo" ? "active" : "")">
+                <i class="bi bi-chat-left-text"></i>
+                <span>@(isRtl ? "مذكرة داخلية / تعميم" : "Internal Memo / Circular")</span>
+            </a>
+
+            <div class="nav-section-label">@(isRtl ? "الجهات الخارجية" : "External Entities")</div>
+            <a asp-controller="Organizations" asp-action="Index"
+               class="dip-nav-link @(currentController == "Organizations" ? "active" : "")">
+                <i class="bi bi-building"></i>
+                <span>@(isRtl ? "دليل الجهات والبعثات" : "Organizations Directory")</span>
+            </a>
+            <a asp-controller="Tasks" asp-action="Index"
+               class="dip-nav-link @(currentController == "Tasks" ? "active" : "")">
+                <i class="bi bi-list-task"></i>
+                <span>@(isRtl ? "المهام" : "Tasks")</span>
+            </a>
+
+            <a asp-controller="Meetings" asp-action="Index"
+               class="dip-nav-link @(currentController == "Meetings" ? "active" : "")">
+                <i class="bi bi-calendar-event"></i>
+                <span>@(isRtl ? "الاجتماعات" : "Meetings")</span>
+            </a>
+
+
+            <a asp-controller="Reports" asp-action="Index"
+               class="dip-nav-link @(currentController == "Reports" ? "active" : "")">
+                <i class="bi bi-bar-chart"></i>
+                <span>@(isRtl ? "التقارير" : "Reports")</span>
+            </a>
+
+            <a asp-controller="AiInsights" asp-action="Index"
+               class="dip-nav-link @(currentController == "AiInsights" ? "active" : "")">
+                <i class="bi bi-robot"></i>
+                <span>@(isRtl ? "الذكاء الصناعى" : "  AiInsights")</span>
+            </a>
+
+
+
+            <a asp-controller="AiSnippets" asp-action="Index"
+               class="dip-nav-link @(currentController == "AiSnippets" ? "active" : "")">
+                <i class="bi bi-chat-square-quote"></i>
+                <span>@(isRtl ? "مكتبة القصاصات" : "AI Snippets")</span>
+            </a>
+
+            <a asp-controller="Audit" asp-action="Index"
+               class="dip-nav-link @(currentController == "Audit" ? "active" : "")">
+                <i class="bi bi-shield-check"></i>
+                <span>@(isRtl ? "سجل التدقيق" : "Audit Log")</span>
+            </a>
+
+       
+            @if (User.Identity?.IsAuthenticated == true && canManageadminSettings)
+            {
+                var isAdminPermsActive = string.Equals(
+                ViewContext.RouteData.Values["controller"]?.ToString(),
+                "AdminPermissions",
+                StringComparison.OrdinalIgnoreCase);
+
+                    <a class="nav-link @(isAdminPermsActive ? "active fw-semibold" : "")"
+                       asp-controller="AdminPermissions"
+                       asp-action="UserFunctions">
+
+                    <i class="bi bi-shield-lock"></i>
+                    <span>@(isRtl ? " إدارة الصلاحيات" : "Admin Control Panel")</span>
+
+
+                    </a>
+            }
+      
+        
+        
+        
+        
+        </aside>
+
+
+
+
+        <main class="dip-main">
+            <div class="dip-content">
+                @if (!string.IsNullOrWhiteSpace(successMessage))
+                {
+                    <div class="alert alert-success alert-dismissible fade show mb-3" role="alert">
+                        <i class="bi bi-check-circle-fill me-2"></i>@successMessage
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(errorMessage))
+                {
+                    <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>@errorMessage
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                }
+
+                @RenderBody()
+            </div>
+
+            <footer class="dip-footer py-2 px-3 d-flex flex-column flex-sm-row justify-content-between align-items-center gap-1">
+                <span>
+                    @(isRtl ? "منظومة إدارة المراسلات الدبلوماسية (.NET 8 MVC)" : "Diplomatic Correspondence Management System (.NET 8 MVC)")
+                </span>
+                <span>
+                    @(isRtl ? "تدقيق كامل ومؤمّن للمعاملات" : "Full Audit & Protocol Compliance")
+                </span>
+            </footer>
+        </main>
+
+
+
+
+    </div>
+
+
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.1/dist/js/tom-select.complete.min.js"></script>
+
+ <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+ 
+    
+    <script>
+        (function () {
+            var defaultRtl = @(isRtl ? "true" : "false");
+
+            window.initSearchableDropdowns = function (root) {
+                var scope = root || document;
+                var hasRtlAncestor = false;
+                if (scope && typeof scope.closest === "function") {
+                    hasRtlAncestor = scope.closest("[dir='rtl']") !== null;
+                }
+                var isRtlDoc = defaultRtl || document.documentElement.dir === "rtl" || hasRtlAncestor;
+
+                var placeholderText = isRtlDoc ? "ابحث أو اختر..." : "Search or select...";
+                var noResultsHtml = isRtlDoc
+                    ? '<div class="no-results py-2 px-3 text-muted small">لا توجد نتائج مطابقة</div>'
+                    : '<div class="no-results py-2 px-3 text-muted small">No matching results</div>';
+
+                var selects = scope.querySelectorAll('select[data-searchable="true"]');
+                selects.forEach(function (select) {
+                    if (select.tomselect) {
+                        return;
+                    }
+
+                    var isMultiple = select.multiple;
+                    var emptyOption = !isMultiple ? select.querySelector('option[value=""]') : null;
+                    var placeholder = select.dataset.placeholder ||
+                        (emptyOption && emptyOption.textContent ? emptyOption.textContent.trim() : "") ||
+                        placeholderText;
+
+                    if (emptyOption && (!emptyOption.textContent || !emptyOption.textContent.trim())) {
+                        emptyOption.textContent = placeholder;
+                    }
+
+                    var plugins = isMultiple
+                        ? ["remove_button", "clear_button"]
+                        : ["clear_button"];
+
+                    var instance = new TomSelect(select, {
+                        allowEmptyOption: !isMultiple,
+                        placeholder: placeholder,
+                        maxOptions: 500,
+                        searchField: ["text", "value"],
+                        plugins: plugins,
+                        render: {
+                            no_results: function () {
+                                return noResultsHtml;
+                            }
+                        }
+                    });
+
+                    if (isRtlDoc && instance && instance.wrapper) {
+                        instance.wrapper.classList.add("rtl");
+                    }
+                });
+            };
+
+            document.addEventListener("DOMContentLoaded", function () {
+                window.initSearchableDropdowns(document);
+            });
+        })();
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

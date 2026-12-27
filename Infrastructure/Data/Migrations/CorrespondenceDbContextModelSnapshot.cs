@@ -217,6 +217,53 @@ namespace Infrastructure.Data.Migrations
                     b.ToTable("CorrespondenceActions", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.CorrespondenceAiInsight", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CorrespondenceId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ExtractedActionItems")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("RequestedByEmpCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SuggestedClassification")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SuggestedDepartmentHint")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SuggestedPriority")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SummaryAr")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CorrespondenceId");
+
+                    b.ToTable("CorrespondenceAiInsights");
+                });
+
             modelBuilder.Entity("Domain.Entities.CorrespondenceAttachment", b =>
                 {
                     b.Property<int>("Id")
@@ -411,6 +458,64 @@ namespace Infrastructure.Data.Migrations
                     b.ToTable("CorrespondenceSequences", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.CorrespondenceTask", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AssignedToDepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssignedToEmpCode")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CompletionNotes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("CorrespondenceId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByEmpCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("DueDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("MeetingId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CorrespondenceId");
+
+                    b.HasIndex("MeetingId");
+
+                    b.ToTable("CorrespondenceTasks");
+                });
+
             modelBuilder.Entity("Domain.Entities.DelegationRule", b =>
                 {
                     b.Property<int>("Id")
@@ -505,6 +610,124 @@ namespace Infrastructure.Data.Migrations
                     b.ToTable("ExternalOrganizations", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.Meeting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Agenda")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("CorrespondenceId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Decisions")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("DepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("EndAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LocationOrLink")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MeetingCode")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MinutesSummary")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("OrganizerEmpCode")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CorrespondenceId");
+
+                    b.ToTable("Meetings");
+                });
+
+            modelBuilder.Entity("Domain.Entities.MeetingAttendee", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AttendanceStatus")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("DepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EmpCode")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MeetingId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MeetingId");
+
+                    b.ToTable("MeetingAttendees");
+                });
+
+            modelBuilder.Entity("Domain.Entities.UserFunctionPermission", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("EmpCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FunctionKey")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("GrantedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("GrantedByEmpCode")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpCode", "FunctionKey")
+                        .IsUnique();
+
+                    b.ToTable("UserFunctionPermissions");
+                });
+
             modelBuilder.Entity("Domain.Entities.Correspondence", b =>
                 {
                     b.HasOne("Domain.Entities.ExternalOrganization", "ExternalOrganization")
@@ -526,6 +749,17 @@ namespace Infrastructure.Data.Migrations
                 {
                     b.HasOne("Domain.Entities.Correspondence", "Correspondence")
                         .WithMany("Actions")
+                        .HasForeignKey("CorrespondenceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Correspondence");
+                });
+
+            modelBuilder.Entity("Domain.Entities.CorrespondenceAiInsight", b =>
+                {
+                    b.HasOne("Domain.Entities.Correspondence", "Correspondence")
+                        .WithMany()
                         .HasForeignKey("CorrespondenceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -581,6 +815,41 @@ namespace Infrastructure.Data.Migrations
                     b.Navigation("ParentCorrespondence");
                 });
 
+            modelBuilder.Entity("Domain.Entities.CorrespondenceTask", b =>
+                {
+                    b.HasOne("Domain.Entities.Correspondence", "Correspondence")
+                        .WithMany()
+                        .HasForeignKey("CorrespondenceId");
+
+                    b.HasOne("Domain.Entities.Meeting", "Meeting")
+                        .WithMany("ActionTasks")
+                        .HasForeignKey("MeetingId");
+
+                    b.Navigation("Correspondence");
+
+                    b.Navigation("Meeting");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Meeting", b =>
+                {
+                    b.HasOne("Domain.Entities.Correspondence", "Correspondence")
+                        .WithMany()
+                        .HasForeignKey("CorrespondenceId");
+
+                    b.Navigation("Correspondence");
+                });
+
+            modelBuilder.Entity("Domain.Entities.MeetingAttendee", b =>
+                {
+                    b.HasOne("Domain.Entities.Meeting", "Meeting")
+                        .WithMany("Attendees")
+                        .HasForeignKey("MeetingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Meeting");
+                });
+
             modelBuilder.Entity("Domain.Entities.Correspondence", b =>
                 {
                     b.Navigation("Actions");
@@ -592,6 +861,13 @@ namespace Infrastructure.Data.Migrations
                     b.Navigation("ParentRelations");
 
                     b.Navigation("Recipients");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Meeting", b =>
+                {
+                    b.Navigation("ActionTasks");
+
+                    b.Navigation("Attendees");
                 });
 #pragma warning restore 612, 618
         }

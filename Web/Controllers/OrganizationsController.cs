@@ -1,11 +1,13 @@
 ﻿using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Web.Security;
 
 namespace Web.Controllers;
-
+[Authorize]
 public class OrganizationsController : Controller
 {
     private readonly CorrespondenceDbContext _db;
@@ -14,7 +16,7 @@ public class OrganizationsController : Controller
     {
         _db = db;
     }
-
+    [RequireFunction(CorrespondenceFunctions.OrganizationsIndex)]
     // GET: /Organizations
     public async Task<IActionResult> Index(
         OrganizationCategory? category,
@@ -55,6 +57,7 @@ public class OrganizationsController : Controller
     // POST: /Organizations/Create
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequireFunction(CorrespondenceFunctions.OrganizationsManage)]
     public async Task<IActionResult> Create(ExternalOrganization model, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(model.NameAr))
@@ -74,6 +77,7 @@ public class OrganizationsController : Controller
     // POST: /Organizations/ToggleActive/5
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequireFunction(CorrespondenceFunctions.OrganizationsManage)]
     public async Task<IActionResult> ToggleActive(int id, CancellationToken ct = default)
     {
         var org = await _db.ExternalOrganizations.FirstOrDefaultAsync(o => o.Id == id, ct);

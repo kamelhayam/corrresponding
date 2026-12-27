@@ -2,10 +2,19 @@
 @using Domain.Entities
 @model IEnumerable<Correspondence>
 @{
-    var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+    var supportedLangs = new[] { "ar", "en", "fr" };
     var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
-    var activeLang = !string.IsNullOrWhiteSpace(langParam) ? langParam : (culture is "en" or "fr" ? culture : "ar");
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var cultureLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+
+    var activeLang =
+        supportedLangs.Contains(langParam) ? langParam :
+        supportedLangs.Contains(cookieLang ?? "") ? cookieLang! :
+        supportedLangs.Contains(cultureLang) ? cultureLang : "ar";
+
     var isRtl = activeLang == "ar";
+
+
 
     ViewData["Title"] = isRtl ? "لوحة القيادة" : "Dashboard";
 }

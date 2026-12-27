@@ -1,0 +1,133 @@
+﻿@using Web.Models
+@model ReportsDashboardViewModel
+
+@{
+    ViewData["Title"] = "لوحة المؤشرات والتقارير";
+}
+
+<div class="dip-card p-3 p-md-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="fw-bold mb-0">@ViewData["Title"]</h5>
+        <a asp-action="ExportWorkloadCsv"
+           asp-route-fromDate="@Model.FromDate.ToString("yyyy-MM-dd")"
+           asp-route-toDate="@Model.ToDate.ToString("yyyy-MM-dd")"
+           class="btn btn-sm btn-outline-success">
+            تصدير CSV (حمل الإدارات)
+        </a>
+    </div>
+
+    <form asp-action="Index" method="get" class="row g-2 border rounded p-3 mb-4 bg-white">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">من تاريخ</label>
+            <input type="date" name="fromDate" value="@Model.FromDate.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">إلى تاريخ</label>
+            <input type="date" name="toDate" value="@Model.ToDate.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-3 d-flex align-items-end gap-1">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1">تحديث المؤشرات</button>
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm">آخر 30 يوم</a>
+        </div>
+    </form>
+
+    <!-- بطاقات KPI -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="border rounded p-3 bg-light">
+                <div class="small text-muted">إجمالي المعاملات</div>
+                <div class="fs-4 fw-bold">@Model.TotalCorrespondences</div>
+                <div class="small text-muted">وارد: @Model.IncomingCount | صادر: @Model.OutgoingCount | داخلي: @Model.InternalCount</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="border rounded p-3 bg-light">
+                <div class="small text-muted">بانتظار الاعتماد</div>
+                <div class="fs-4 fw-bold text-warning">@Model.PendingApprovalCount</div>
+                <div class="small text-muted">معاملات متأخرة: @Model.OverdueCorrespondencesCount</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="border rounded p-3 bg-light">
+                <div class="small text-muted">المهام</div>
+                <div class="fs-4 fw-bold text-primary">@Model.OpenTasksCount <span class="fs-6 fw-normal text-muted">/ @Model.TotalTasks مفتوحة</span></div>
+                <div class="small text-muted">مغلقة: @Model.CompletedTasksCount | متأخرة: @Model.OverdueTasksCount</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="border rounded p-3 bg-light">
+                <div class="small text-muted">الاجتماعات</div>
+                <div class="fs-4 fw-bold text-success">@Model.TotalMeetings</div>
+                <div class="small text-muted">مجدولة: @Model.ScheduledMeetingsCount | منتهية: @Model.CompletedMeetingsCount</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- حمل العمل حسب الإدارة -->
+    <h6 class="fw-bold mb-2">توزيع الحمل التشغيلي حسب الإدارة</h6>
+    <div class="table-responsive mb-4">
+        <table class="table table-bordered table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>الإدارة</th>
+                    <th>المعاملات</th>
+                    <th>المهام المفتوحة</th>
+                    <th>الاجتماعات</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.DepartmentWorkload.Count == 0)
+                {
+                    <tr><td colspan="4" class="text-center text-muted py-3">لا توجد بيانات في الفترة المحددة.</td></tr>
+                }
+                else
+                {
+                    @foreach (var row in Model.DepartmentWorkload)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@row.DepartmentName</td>
+                            <td>@row.CorrespondencesCount</td>
+                            <td>@row.OpenTasksCount</td>
+                            <td>@row.MeetingsCount</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <!-- العناصر المتأخرة -->
+    <h6 class="fw-bold mb-2">المعاملات والمهام المتأخرة</h6>
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>النوع</th>
+                    <th>الكود</th>
+                    <th>العنوان / الموضوع</th>
+                    <th>المسؤول</th>
+                    <th>تاريخ الاستحقاق</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.OverdueItems.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-muted py-3">لا توجد عناصر متأخرة.</td></tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.OverdueItems)
+                    {
+                        <tr class="table-danger">
+                            <td>@item.Kind</td>
+                            <td class="text-nowrap">@item.Code</td>
+                            <td>@item.Title</td>
+                            <td>@item.AssigneeLabel</td>
+                            <td class="text-nowrap">@item.DueDateUtc.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

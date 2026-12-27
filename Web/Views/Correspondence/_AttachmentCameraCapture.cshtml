@@ -1,0 +1,91 @@
+﻿@using System.Globalization
+
+@{
+    var supportedLangs = new[] { "ar", "en", "fr" };
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var cultureLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+
+    var activeLang =
+        supportedLangs.Contains(langParam) ? langParam :
+        supportedLangs.Contains(cookieLang ?? "") ? cookieLang! :
+        supportedLangs.Contains(cultureLang) ? cultureLang : "ar";
+
+    var isRtl = activeLang == "ar";
+    var scope = (ViewData["CaptureScope"]?.ToString() ?? "General").Trim();
+    var safeScope = new string(scope.Where(char.IsLetterOrDigit).ToArray());
+    if (string.IsNullOrWhiteSpace(safeScope)) safeScope = "General";
+
+    var inputId = ViewData["FileInputId"]?.ToString() ?? $"{safeScope.ToLowerInvariant()}Files";
+    var startBtnId = $"btnStartCamera_{safeScope}";
+    var captureBtnId = $"btnCapturePhoto_{safeScope}";
+    var stopBtnId = $"btnStopCamera_{safeScope}";
+    var previewWrapperId = $"cameraPreviewWrapper_{safeScope}";
+    var videoId = $"cameraVideo_{safeScope}";
+    var canvasId = $"cameraCanvas_{safeScope}";
+    var pagesListId = $"capturedPagesList_{safeScope}";
+    var filePrefix = ViewData["FilePrefix"]?.ToString() ?? $"{safeScope.ToLowerInvariant()}_scan_page_";
+
+    var labelText = ViewData["LabelText"]?.ToString() ?? (scope switch
+    {
+        "Incoming" => isRtl ? "إرفاق صورة ممسوحة ضوئيًا / مستندات الوارد" : "Attach Scanned Image / Incoming Documents",
+        "Outgoing" => isRtl ? "إرفاق صورة ممسوحة ضوئيًا / مستندات الصادر الخارجي" : "Attach Scanned Image / Outgoing Documents",
+        "Internal" => isRtl ? "إرفاق صورة ممسوحة ضوئيًا / مستندات المذكرة الداخلية" : "Attach Scanned Image / Internal Memo Documents",
+        _ => isRtl ? "إرفاق صورة ممسوحة ضوئيًا / مستندات المعاملة" : "Attach Scanned Image / Correspondence Documents"
+    });
+}
+
+<div class="col-12"
+     data-camera-capture-scope="@safeScope"
+     data-file-input-id="@inputId"
+     data-start-btn-id="@startBtnId"
+     data-capture-btn-id="@captureBtnId"
+     data-stop-btn-id="@stopBtnId"
+     data-preview-wrapper-id="@previewWrapperId"
+     data-video-id="@videoId"
+     data-canvas-id="@canvasId"
+     data-pages-list-id="@pagesListId"
+     data-file-prefix="@filePrefix"
+     data-lang="@activeLang">
+    <div class="border rounded p-3 bg-light">
+        <label for="@inputId" class="form-label fw-semibold">
+            @labelText
+        </label>
+        <input id="@inputId"
+               type="file"
+               name="files"
+               multiple
+               accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.doc,.docx"
+               class="form-control" />
+        <div class="form-text">
+            @(isRtl
+                        ? "يمكن اختيار ملفات ممسوحة ضوئيًا من الجهاز أو التقاط صورة مباشرة بالكاميرا"
+                        : "Select scanned files from your device or capture pages directly using the camera")
+        </div>
+
+        <div class="mt-3 pt-3 border-top">
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <button type="button" id="@startBtnId" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-camera-video me-1"></i>@(isRtl ? "تشغيل الكاميرا للمسح" : "Start Camera")
+                </button>
+                <button type="button" id="@captureBtnId" class="btn btn-sm btn-success d-none">
+                    <i class="bi bi-camera me-1"></i>@(isRtl ? "التقاط صفحة" : "Capture Page")
+                </button>
+                <button type="button" id="@stopBtnId" class="btn btn-sm btn-outline-secondary d-none">
+                    <i class="bi bi-stop-circle me-1"></i>@(isRtl ? "إيقاف الكاميرا" : "Stop Camera")
+                </button>
+            </div>
+
+            <div id="@previewWrapperId" class="d-none mb-2">
+                <video id="@videoId"
+                       class="border rounded bg-dark w-100"
+                       style="max-height: 320px; object-fit: contain;"
+                       autoplay
+                       playsinline></video>
+                <canvas id="@canvasId" class="d-none"></canvas>
+            </div>
+
+            <div id="@pagesListId" class="d-flex flex-wrap gap-2"></div>
+        </div>
+    </div>
+</div>

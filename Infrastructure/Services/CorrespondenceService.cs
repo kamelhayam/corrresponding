@@ -12,10 +12,16 @@ using System.Security.Cryptography;
 namespace Infrastructure.Services
 {
 
-
+    public class BusinessRuleException : Exception
+    {
+        public BusinessRuleException(string message) : base(message) { }
+    }
 
     public interface ICorrespondenceService
     {
+        Task RejectAsync(int correspondenceId, int actorEmpCode, string reason, CancellationToken ct = default);
+
+        Task<bool> CanApproveByDelegationAsync(int empCode, SecurityClassification classification, CancellationToken ct = default);
         Task<Domain.Entities.Correspondence> RegisterIncomingExternalAsync(
             Domain.Entities.Correspondence model,
             int targetDepartmentId,
@@ -89,6 +95,8 @@ namespace Infrastructure.Services
             _db = db;
         }
 
+
+    
         // 1. تسجيل وارد خارجي وتوجيهه للإدارة المختصة
         public async Task<Domain.Entities.Correspondence> RegisterIncomingExternalAsync(
             Domain.Entities.Correspondence model,
@@ -366,6 +374,8 @@ namespace Infrastructure.Services
             });
             await _db.SaveChangesAsync(ct);
         }
+       
+        
         public async Task SubmitForApprovalAsync(
             int correspondenceId,
             int actorEmpCode,
@@ -513,7 +523,50 @@ namespace Infrastructure.Services
 
 
 
+        public async Task RejectAsync(int correspondenceId, int actorEmpCode, string reason, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(reason))
+                throw new InvalidOperationException("سبب الرفض مطلوب.");
 
+            var item = await _db.Correspondences.FirstOrDefaultAsync(c => c.Id == correspondenceId, ct)
+                ?? throw new InvalidOperationException("المعاملة غير موجودة.");
+
+            //if (item.Status != CorrespondenceStatus.PendingApproval)
+            //    throw new InvalidOperationException("يمكن رفض المعاملات المرفوعة للاعتماد فقط.");
+
+            item.Status = CorrespondenceStatus.Rejected;
+            item.CurrentAssignedEmpCode = item.CreatedByEmpCode;
+
+            _db.CorrespondenceActions.Add(new CorrespondenceAction
+            {
+                CorrespondenceId = correspondenceId,
+                FromEmpCode = actorEmpCode,
+                ToEmpCode = item.CreatedByEmpCode,
+                ActionType = RoutingActionType.ForReview,
+                Instructions = $"مرفوض: {reason.Trim()}",
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await _db.SaveChangesAsync(ct);
+            await LogAuditAsync(correspondenceId, actorEmpCode, "Rejected", reason.Trim(), ct);
+        }
+
+
+
+
+        public async Task<bool> CanApproveByDelegationAsync(int empCode, SecurityClassification classification, CancellationToken ct = default)
+        {
+            var now = DateTime.UtcNow;
+            var needsConfidentialRight = classification >= SecurityClassification.Confidential;
+
+            return await _db.DelegationRules
+                .AsNoTracking()
+                .AnyAsync(d => d.IsActive
+                               && d.DelegateEmpCode == empCode
+                               && d.StartDate <= now
+                               && d.EndDate >= now
+                               && (!needsConfidentialRight || d.CanApproveConfidential), ct);
+        }
 
 
 

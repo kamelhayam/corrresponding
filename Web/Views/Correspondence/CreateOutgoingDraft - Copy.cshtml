@@ -1,0 +1,259 @@
+﻿@model Domain.Entities.Correspondence
+@using Domain.Entities
+@using Domain.Enums
+@using System.Globalization
+
+@{
+    var supportedLangs = new[] { "ar", "en", "fr" };
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var cultureLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+
+    var activeLang =
+        supportedLangs.Contains(langParam) ? langParam :
+        supportedLangs.Contains(cookieLang ?? "") ? cookieLang! :
+        supportedLangs.Contains(cultureLang) ? cultureLang : "ar";
+
+    var isRtl = activeLang == "ar";
+    var orgs = ViewBag.Organizations as IEnumerable<ExternalOrganization> ?? Enumerable.Empty<ExternalOrganization>();
+    ViewData["Title"] = isRtl ? "إنشاء مسودة صادر خارجي" : "Create Outgoing Draft";
+}
+
+
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="dip-card p-3 p-md-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-4 border-bottom">
+                <div>
+                    <h5 class="mb-1 fw-bold">@ViewData["Title"]</h5>
+                    <div class="text-muted small">
+                        @(isRtl
+                                                ? "يُمنح الرقم الرسمي للصادر الخارجي تلقائيًا عند الاعتماد النهائي والتصدير"
+                                                : "Official outgoing reference number is assigned automatically upon final approval and dispatch")
+                    </div>
+                </div>
+                <a asp-action="Index" class="btn btn-outline-secondary">
+                    <i class="bi @(isRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>
+                    @(isRtl ? "رجوع للسجل" : "Back to List")
+                </a>
+            </div>
+
+            <form asp-action="CreateOutgoingDraft" method="post" class="row g-3">
+                @Html.AntiForgeryToken()
+                <div asp-validation-summary="All" class="text-danger small"></div>
+
+                <div class="col-md-4">
+                    <label asp-for="DocumentType" class="form-label fw-semibold">
+                        @(isRtl ? "نوع الوثيقة الدبلوماسية" : "Diplomatic Document Type")
+                    </label>
+                    <select asp-for="DocumentType"
+                            class="form-select"
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث عن نوع الوثيقة..." : "Search document type...")"
+                            asp-items="Html.GetEnumSelectList<DiplomaticDocumentType>()"></select>
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="Classification" class="form-label fw-semibold">
+                        @(isRtl ? "درجة السرية" : "Security Classification")
+                    </label>
+                    <select asp-for="Classification"
+                            class="form-select"
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث عن درجة السرية..." : "Search classification...")"
+                            asp-items="Html.GetEnumSelectList<SecurityClassification>()"></select>
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="Priority" class="form-label fw-semibold">
+                        @(isRtl ? "الأولوية" : "Priority")
+                    </label>
+                    <select asp-for="Priority"
+                            class="form-select"
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث عن الأولوية..." : "Search priority...")"
+                            asp-items="Html.GetEnumSelectList<PriorityLevel>()"></select>
+                </div>
+
+                <div class="col-md-6">
+                    <label asp-for="ExternalOrganizationId" class="form-label fw-semibold">
+                        @(isRtl ? "الجهة الخارجية الرئيسية" : "Primary External Organization")
+                    </label>
+                    <select asp-for="ExternalOrganizationId"
+                            class="form-select"
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث عن الجهة الرئيسية..." : "Search organization...")">
+                        <option value="">@(isRtl ? "-- اختر الجهة الرئيسية --" : "-- Select Organization --")</option>
+                        @foreach (var org in orgs)
+                        {
+                            <option value="@org.Id">
+                                @org.NameAr @(string.IsNullOrWhiteSpace(org.NameEn) ? "" : $"({org.NameEn})")
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-6">
+                    <label for="copyToOrgIds" class="form-label fw-semibold">
+                        @(isRtl ? "الجهات المرسل إليها صورة (CC)" : "CC Organizations")
+                    </label>
+                    <select id="copyToOrgIds"
+                            name="copyToOrgIds"
+                            class="form-select"
+                            multiple
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث واختر جهات الصورة (CC)..." : "Search and select CC organizations...")">
+                        @foreach (var org in orgs)
+                        {
+                            <option value="@org.Id">
+                                @org.NameAr @(string.IsNullOrWhiteSpace(org.NameEn) ? "" : $"({org.NameEn})")
+                            </option>
+                        }
+                    </select>
+                    <div class="form-text">
+                        @(isRtl ? "اكتب للبحث أو اضغط لإزالة الجهات المختارة" : "Type to search or click to remove selected organizations")
+                    </div>
+                </div>
+
+                <div class="col-12">
+                    <label asp-for="SubjectAr" class="form-label fw-semibold">
+                        @(isRtl ? "الموضوع (عربي)" : "Subject (Arabic)")
+                    </label>
+                    <input asp-for="SubjectAr" class="form-control" required />
+                    <span asp-validation-for="SubjectAr" class="text-danger small"></span>
+                </div>
+
+                <div class="col-md-6">
+                    <label asp-for="SubjectEn" class="form-label fw-semibold">
+                        @(isRtl ? "الموضوع (إنجليزي)" : "Subject (English)")
+                    </label>
+                    <input asp-for="SubjectEn" class="form-control" />
+                </div>
+
+                <div class="col-md-6">
+                    <label asp-for="SubjectFr" class="form-label fw-semibold">
+                        @(isRtl ? "الموضوع (فرنسي)" : "Subject (French)")
+                    </label>
+                    <input asp-for="SubjectFr" class="form-control" />
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="OriginDepartmentId" class="form-label fw-semibold">
+                        @(isRtl ? "الإدارة المصدرة (رقم الإدارة)" : "Origin Department No.")
+                    </label>
+                    <input asp-for="OriginDepartmentId" id="OriginDepartmentId" type="number" class="form-control" />
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="CurrentAssignedEmpCode" class="form-label fw-semibold">
+                        @(isRtl ? "رقم الموظف" : "Employee No.")
+                    </label>
+                    <input asp-for="CurrentAssignedEmpCode" id="CurrentAssignedEmpCode" type="number" class="form-control" />
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="DueDate" class="form-label fw-semibold">
+                        @(isRtl ? "تاريخ الاستحقاق / الإرسال المستهدف" : "Due / Target Dispatch Date")
+                    </label>
+                    <input asp-for="DueDate" type="date" class="form-control" />
+                </div>
+
+                <div class="col-12 d-flex flex-wrap gap-2 pt-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-save me-1"></i>
+                        @(isRtl ? "حفظ كمسودة صادر" : "Save Outgoing Draft")
+                    </button>
+                    <a asp-action="Index" class="btn btn-secondary">
+                        @(isRtl ? "إلغاء" : "Cancel")
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+
+
+
+    <div class="col-lg-4">
+        <div id="correspondenceCreateBarcodeConfig"
+             class="d-none"
+             data-doc-type="OUTGOING"
+             data-emp-input-id="CurrentAssignedEmpCode"
+             data-dept-input-id="OriginDepartmentId"
+             data-lang="@activeLang"></div>
+
+        <div class="dip-card p-3 mb-3" id="createBarcodeCard">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-2 mb-2">
+                <h6 class="fw-bold mb-0">
+                    <i class="bi bi-qr-code-scan me-1"></i>
+                    @(isRtl ? "رموز تتبع مسودة الصادر" : "Outgoing Draft Tracking Codes")
+                </h6>
+
+                <div class="btn-group btn-group-sm" role="group" aria-label="Tracking code mode">
+                    <input type="radio" class="btn-check" name="createTrackMode" id="trackModeBarcode" value="barcode" checked>
+                    <label class="btn btn-outline-primary" for="trackModeBarcode">Barcode</label>
+
+                    <input type="radio" class="btn-check" name="createTrackMode" id="trackModeQr" value="qr">
+                    <label class="btn-outline-primary" for="trackModeQr">QR</label>
+
+                    <input type="radio" class="btn-check" name="createTrackMode" id="trackModeBoth" value="both">
+                    <label class="btn-outline-primary" for="trackModeBoth">
+                        @(isRtl ? "كلاهما" : "Both")
+                    </label>
+                </div>
+            </div>
+
+            <div class="border rounded bg-white p-2 text-center mb-2" id="printableCreateBarcodeArea">
+                <div class="small fw-bold mb-1" id="createBarcodeRefText">OUT-DRAFT</div>
+
+                <div id="createBarcodeBox" class="my-1">
+                    <canvas id="createCorrespondenceBarcodeCanvas"
+                            width="280"
+                            height="64"
+                            style="max-width: 100%; height: 64px; display: inline-block;"></canvas>
+                </div>
+
+                <div id="createQrBox" class="my-1 d-none">
+                    <canvas id="createCorrespondenceQrCanvas"
+                            width="132"
+                            height="132"
+                            style="display: inline-block;"></canvas>
+                </div>
+
+                <div class="small text-muted mt-1">
+                    @DateTime.Now.ToString("yyyy-MM-dd")
+                </div>
+            </div>
+
+            <div class="d-grid">
+                <button type="button" id="btnPrintCreateBarcode" class="btn btn-sm btn-outline-dark">
+                    <i class="bi bi-printer me-1"></i>
+                    @(isRtl ? "طباعة المحدد" : "Print Selected")
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+
+
+
+
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/correspondence-details.js" asp-append-version="true"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof window.initSearchableDropdowns === 'function') {
+                window.initSearchableDropdowns(document);
+            }
+            if (typeof initCreateBarcodeModule === 'function') {
+                initCreateBarcodeModule();
+            }
+        });
+    </script>
+}

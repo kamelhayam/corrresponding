@@ -1,0 +1,174 @@
+﻿@using System.Globalization
+@model IReadOnlyList<SlaBellItem>
+@{
+    var queryLang = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var cultureLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+
+    var lang = ViewBag.Lang as string ??
+        (queryLang is "ar" or "en" or "fr" ? queryLang :
+         cookieLang is "ar" or "en" or "fr" ? cookieLang :
+         cultureLang is "ar" or "en" or "fr" ? cultureLang : "ar");
+
+    var titleText = lang switch
+    {
+        "en" => "SLA Alerts (Last 7 days)",
+        "fr" => "Alertes SLA (7 derniers jours)",
+        _ => "تنبيهات SLA (آخر 7 أيام)"
+    };
+
+    var markAllReadText = lang switch
+    {
+        "en" => "Mark all as read",
+        "fr" => "Tout marquer comme lu",
+        _ => "تحديد الكل كمقروء"
+    };
+
+    var viewAllText = lang switch
+    {
+        "en" => "View all",
+        "fr" => "Voir tout",
+        _ => "عرض الكل"
+    };
+
+    var emptyText = lang switch
+    {
+        "en" => "No SLA alerts right now",
+        "fr" => "Aucune alerte SLA",
+        _ => "لا توجد تنبيهات SLA حالياً"
+    };
+
+    var unreadCount = ViewBag.UnreadCount is int u ? u : Model.Count(x => x.IsUnread);
+    var hasUnreadBreach = Model.Any(x => x.IsUnread && x.Action == "SlaBreached");
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+}
+
+<div class="dropdown" id="slaBellDropdown">
+    <button class="btn btn-sm btn-outline-light position-relative border-secondary-subtle"
+            type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside"
+            aria-expanded="false" aria-label="SLA Notifications">
+        <i class="bi bi-bell"></i>
+        <span data-sla-badge
+              class="position-absolute top-0 start-100 translate-middle badge rounded-pill @(hasUnreadBreach ? "bg-danger" : "bg-warning text-dark") @(unreadCount == 0 ? "d-none" : "")">
+            @unreadCount
+        </span>
+    </button>
+
+    <ul class="dropdown-menu dropdown-menu-end shadow-sm p-0" style="width: 380px;">
+        <li class="px-3 py-2 border-bottom d-flex justify-content-between align-items-center gap-2">
+            <span class="fw-semibold small">@titleText</span>
+            <div class="d-flex align-items-center gap-2">
+                @if (Model.Count > 0)
+                {
+                    <form id="slaMarkAllReadForm"
+                          asp-controller="Home"
+                          asp-action="DismissSlaNotifications"
+                          asp-route-returnUrl="@returnUrl"
+                          method="post"
+                          class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" id="slaMarkAllReadBtn" class="btn btn-sm btn-link text-decoration-none p-0 small">
+                            @markAllReadText
+                        </button>
+                    </form>
+                    <span class="text-muted small">·</span>
+                }
+                <a class="small text-decoration-none"
+                   asp-controller="Audit"
+                   asp-action="Index"
+                   asp-route-action="SlaBreached">@viewAllText</a>
+            </div>
+        </li>
+
+        @if (Model.Count == 0)
+        {
+            <li class="px-3 py-4 text-center text-muted small">@emptyText</li>
+        }
+        else
+        {
+            @foreach (var n in Model)
+            {
+                var actionColorClass = n.Action switch
+                {
+                    "SlaBreached" => "text-danger",
+                    "SlaWarning" => "text-warning",
+                    "TaskCompleted" => "text-success",
+                    _ => "text-info"
+                };
+
+                var statusBadgeClass = n.StatusKey switch
+                {
+                    "Completed" => "bg-success-subtle text-success border-success-subtle",
+                    "Scheduled" or "Open" => "bg-info-subtle text-info-emphasis border-info-subtle",
+                    "SlaBreached" => "bg-danger-subtle text-danger border-danger-subtle",
+                    _ => "bg-warning-subtle text-dark border-warning-subtle"
+                };
+
+                <li data-sla-item class="@(n.IsUnread ? "fw-semibold bg-light" : "opacity-75")">
+                    <a class="dropdown-item py-2 border-bottom small"
+                       asp-controller="Audit"
+                       asp-action="Index"
+                       asp-route-correspondenceId="@n.CorrespondenceId">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="@actionColorClass text-truncate">@n.ActionLabel</span>
+                                @if (!string.IsNullOrWhiteSpace(n.StatusLabel))
+                                {
+                                    <span class="badge border @statusBadgeClass fw-normal">@n.StatusLabel</span>
+                                }
+                            </div>
+                            <span class="text-muted fw-normal text-nowrap">@n.TimestampUtc.ToString("MM/dd HH:mm")</span>
+                        </div>
+                        <div class="text-truncate text-muted fw-normal mt-1">@n.Details</div>
+                    </a>
+                </li>
+            }
+        }
+    </ul>
+</div>
+
+<script>
+    (() => {
+        const form = document.getElementById('slaMarkAllReadForm');
+        if (!form || form.dataset.bound === '1') return;
+        form.dataset.bound = '1';
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('slaMarkAllReadBtn');
+            if (btn) btn.disabled = true;
+
+            try {
+                const body = new URLSearchParams(new FormData(form)).toString();
+                const res = await fetch(form.action, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body
+                });
+
+                if (!res.ok) {
+                    form.submit();
+                    return;
+                }
+
+                const badge = document.querySelector('#slaBellDropdown [data-sla-badge]');
+                if (badge) {
+                    badge.textContent = '0';
+                    badge.classList.add('d-none');
+                }
+
+                document.querySelectorAll('#slaBellDropdown [data-sla-item]').forEach((el) => {
+                    el.classList.remove('fw-semibold', 'bg-light');
+                    el.classList.add('opacity-75');
+                });
+            } catch {
+                form.submit();
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    })();
+</script>

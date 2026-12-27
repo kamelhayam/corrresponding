@@ -1,0 +1,195 @@
+﻿@using Domain.Entities
+@using Domain.Enums
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model IReadOnlyList<Meeting>
+
+@{
+    ViewData["Title"] = "إدارة الاجتماعات والمحاضر";
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+
+    var departments = ViewBag.Departments as IEnumerable<SelectListItem> ?? [];
+    var correspondences = ViewBag.Correspondences as IEnumerable<SelectListItem> ?? [];
+    var employeeNames = ViewBag.EmployeeNames as IDictionary<int, string> ?? new Dictionary<int, string>();
+    var departmentNames = ViewBag.DepartmentNames as IDictionary<int, string> ?? new Dictionary<int, string>();
+}
+
+<div class="dip-card p-3 p-md-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">@ViewData["Title"]</h5>
+        <span class="badge bg-secondary">الإجمالي: @Model.Count</span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show">@successMessage<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show">@errorMessage<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+    }
+
+    <!-- بحث -->
+    <form asp-action="Index" method="get" class="row g-2 border rounded p-3 mb-4 bg-white">
+        <div class="col-md-4">
+            <input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="بحث بالكود، العنوان، الأجندة، أو رقم المعاملة..." />
+        </div>
+        <div class="col-md-3">
+            <select name="departmentId" class="form-select form-select-sm" asp-items="departments">
+                <option value="">-- كل الإدارات --</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select name="status" class="form-select form-select-sm">
+                <option value="">-- كل الحالات --</option>
+                <option value="Scheduled" selected="@(ViewBag.Status == "Scheduled")">Scheduled</option>
+                <option value="InProgress" selected="@(ViewBag.Status == "InProgress")">InProgress</option>
+                <option value="Completed" selected="@(ViewBag.Status == "Completed")">Completed</option>
+                <option value="Cancelled" selected="@(ViewBag.Status == "Cancelled")">Cancelled</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-1">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1">بحث</button>
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm">إعادة ضبط</a>
+        </div>
+    </form>
+
+    <!-- جدولة اجتماع جديد -->
+    <form asp-action="Create" method="post" class="row g-3 border rounded p-3 mb-4 bg-light">
+        @Html.AntiForgeryToken()
+        <div class="col-md-4">
+            <label class="form-label fw-semibold">عنوان الاجتماع</label>
+            <input type="text" name="Title" class="form-control" required />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">الإدارة</label>
+            <select id="mtgDeptSelect" name="DepartmentId" class="form-select" asp-items="departments">
+                <option value="">-- اختر الإدارة --</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">المعاملة المرتبطة (اختياري)</label>
+            <select name="CorrespondenceId" class="form-select" asp-items="correspondences">
+                <option value="">-- بدون معاملة --</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label fw-semibold">موعد البدء</label>
+            <input type="datetime-local" name="StartAtUtc" class="form-control" required />
+        </div>
+        <div class="col-md-6">
+            <label class="form-label fw-semibold">جدول الأعمال / المكان أو الرابط</label>
+            <input type="text" name="Agenda" class="form-control" placeholder="النقاط الرئيسية..." />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label fw-semibold">الحضور (اختيار متعدد)</label>
+            <select id="mtgAttendeesSelect" name="attendeeEmpCodes" class="form-select" multiple size="3"></select>
+        </div>
+        <div class="col-md-2 d-flex align-items-end">
+            <button type="submit" class="btn btn-success w-100">جدولة اجتماع</button>
+        </div>
+    </form>
+
+    <!-- جدول الاجتماعات -->
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>الكود</th>
+                    <th>العنوان</th>
+                    <th>الإدارة</th>
+                    <th>المعاملة</th>
+                    <th>الموعد</th>
+                    <th>الحضور</th>
+                    <th>الحالة</th>
+                    <th>المحضر وتوليد مهمة</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">لا توجد اجتماعات مسجلة.</td></tr>
+                }
+                else
+                {
+                    @foreach (var m in Model)
+                    {
+                        var deptLabel = m.DepartmentId.HasValue && departmentNames.TryGetValue(m.DepartmentId.Value, out var dName)
+                        ? dName : "-";
+                        <tr>
+                            <td class="fw-semibold text-nowrap">@m.MeetingCode</td>
+                            <td>
+                                <div class="fw-semibold">@m.Title</div>
+                                @if (!string.IsNullOrWhiteSpace(m.MinutesSummary))
+                                {
+                                    <div class="small text-muted">المحضر: @m.MinutesSummary</div>
+                                }
+                            </td>
+                            <td>@deptLabel</td>
+                            <td>@(m.Correspondence?.ReferenceNumber ?? "-")</td>
+                            <td class="text-nowrap">@m.StartAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                            <td>@m.Attendees.Count</td>
+                            <td><span class="badge bg-primary">@m.Status</span></td>
+                            <td style="min-width: 310px;">
+                                <form asp-action="SaveMinutesAndCreateTask" method="post" class="row g-1">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@m.Id" />
+                                    <div class="col-12">
+                                        <input type="text" name="minutesSummary" value="@m.MinutesSummary" class="form-control form-control-sm" placeholder="ملخص المحضر..." />
+                                    </div>
+                                    <div class="col-7">
+                                        <input type="text" name="taskTitle" class="form-control form-control-sm" placeholder="مهمة ناتجة (اختياري)..." />
+                                    </div>
+                                    <div class="col-5">
+                                        <select name="taskAssignedToEmpCode" class="form-select form-select-sm">
+                                            <option value="">مسؤول المهمة</option>
+                                            @foreach (var emp in employeeNames)
+                                            {
+                                                <option value="@emp.Key">@emp.Value (@emp.Key)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-6">
+                                        <input type="date" name="taskDueDate" class="form-control form-control-sm" />
+                                    </div>
+                                    <div class="col-6 d-flex align-items-center justify-content-between gap-1">
+                                        <label class="form-check-label small mb-0">
+                                            <input type="checkbox" name="markCompleted" value="true" class="form-check-input" /> إنهاء
+                                        </label>
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">حفظ</button>
+                                    </div>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    (() => {
+        const catalog = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                        ViewBag.EmployeesCatalog ?? Array.Empty<object>(),
+                        new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = null }));
+
+        const deptEl = document.getElementById('mtgDeptSelect');
+        const attEl = document.getElementById('mtgAttendeesSelect');
+        if (!deptEl || !attEl || !Array.isArray(catalog)) return;
+
+        const rebuildAttendees = () => {
+            const deptId = deptEl.value ? Number(deptEl.value) : null;
+            attEl.innerHTML = '';
+            const list = deptId ? catalog.filter(e => Number(e.DepartmentId ?? e.departmentId) === deptId) : catalog;
+            for (const e of list) {
+                const code = e.EmpCode ?? e.empCode;
+                const name = e.FullNameAr ?? e.fullNameAr ?? '';
+                attEl.add(new Option(`${name} (${code})`, String(code)));
+            }
+        };
+
+        deptEl.addEventListener('change', rebuildAttendees);
+        rebuildAttendees();
+    })();
+</script>

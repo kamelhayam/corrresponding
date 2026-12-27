@@ -26,6 +26,12 @@ namespace Domain.Entities
         public PriorityLevel Priority { get; set; } = PriorityLevel.Normal;
         public CorrespondenceStatus Status { get; set; } = CorrespondenceStatus.Draft;
 
+
+        // قالب المراسلة والختم الرسمي
+        public int? DocumentTemplateId { get; set; }
+        public DocumentTemplate? DocumentTemplate { get; set; }
+        public string? StampText { get; set; }
+
         // المحتوى متعدد اللغات (عربي / إنجليزي / فرنسي)
         public string Language { get; set; } = "ar";                     // ar, en, fr
         public string SubjectAr { get; set; } = string.Empty;
@@ -66,4 +72,8 @@ namespace Domain.Entities
         public ICollection<CorrespondenceRelation> ParentRelations { get; set; } = new List<CorrespondenceRelation>();
         public ICollection<CorrespondenceRelation> ChildRelations { get; set; } = new List<CorrespondenceRelation>();
     }
+
+
+
+    
 }

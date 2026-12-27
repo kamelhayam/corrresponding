@@ -1,0 +1,119 @@
+
+@page {
+    margin: 8mm;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 8px;
+    background: #fff;
+    font-family: Tahoma, Arial, sans-serif;
+}
+
+.page-item {
+    margin: 0 0 14mm 0;
+    padding: 0 0 10mm 0;
+    border-bottom: 1px dashed #cbd5e1;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    text-align: center;
+}
+
+    .page-item:not(:last-child) {
+        page-break-after: always;
+        break-after: page;
+    }
+
+    .page-item:last-child {
+        margin-bottom: 0;
+        border-bottom: none;
+    }
+
+.caption {
+    font-size: 12px;
+    color: #475569;
+    margin-bottom: 6px;
+}
+
+img {
+    max-width: 100%;
+    max-height: 92vh;
+    object-fit: contain;
+    display: inline-block;
+}
+
+/* =========================================
+   ARADO Official Preview & Stamp Badge
+   ========================================= */
+#aradoOfficialPreview {
+    background: #ffffff;
+    border-radius: 10px;
+}
+
+    #aradoOfficialPreview .badge.text-truncate {
+        max-width: 240px;
+        display: inline-block;
+        vertical-align: middle;
+    }
+
+/* =========================================
+   Signature & Document Sign Canvases
+   ========================================= */
+#signatureCanvas,
+#docSignCanvas {
+    display: block;
+    max-width: 100%;
+    background-color: #ffffff;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+#signedDocPreviewImg {
+    max-height: 260px;
+    object-fit: contain;
+    background-color: #ffffff;
+}
+
+/* =========================================
+   Collapse Minimize / Maximize Icons
+   ========================================= */
+.minimize-btn[aria-expanded="true"] .icon-closed,
+.minimize-btn[aria-expanded="false"] .icon-open {
+    display: none;
+}
+
+/* =========================================
+   Print Image Only (Fallback for window.print)
+   ========================================= */
+@media print {
+    body.print-image-only > *:not(#printOnlyCorrespondenceImg) {
+        display: none !important;
+    }
+
+    body.print-image-only * {
+        visibility: hidden !important;
+    }
+
+    body.print-image-only #printOnlyCorrespondenceImg,
+    body.print-image-only #printOnlyCorrespondenceImg * {
+        visibility: visible !important;
+    }
+
+    body.print-image-only #printOnlyCorrespondenceImg {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+        background: #ffffff;
+        margin: 0;
+        padding: 8mm;
+        z-index: 99999;
+    }
+}

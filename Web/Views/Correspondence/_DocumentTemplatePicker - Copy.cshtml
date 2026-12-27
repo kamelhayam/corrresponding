@@ -1,0 +1,60 @@
+﻿@using Domain.Entities
+@{
+    var templates = ViewBag.DocumentTemplates as IEnumerable<DocumentTemplate> ?? Enumerable.Empty<DocumentTemplate>();
+    var isRtl = ViewData["IsRtl"] as bool? ?? true;
+    var bodyTargetId = ViewData["BodyTargetId"]?.ToString() ?? "BodyHtml";
+}
+
+<div class="row g-2 align-items-end mb-3 p-2 border rounded bg-light" id="templatePickerBox">
+    <div class="col-md-7">
+        <label for="DocumentTemplateId" class="form-label small fw-semibold mb-1">
+            @(isRtl ? "قالب الخطاب / نوع المراسلة (30 قالبًا)" : "Document Template (30 Types)")
+        </label>
+        <select id="DocumentTemplateId" name="DocumentTemplateId" class="form-select form-select-sm" data-searchable="true">
+            <option value="">@(isRtl ? "-- اختر قالبًا جاهزًا --" : "-- Select template --")</option>
+            @foreach (var t in templates)
+            {
+                <option value="@t.Id"
+                        data-stamp="@t.StampLabel"
+                        data-color="@t.StampColorHex"
+                        data-greeting="@t.DefaultGreeting"
+                        data-body="@t.DefaultBody"
+                        data-closing="@t.DefaultClosing">
+                    @t.Id - @(isRtl? t.NameAr: t.NameEn) (@t.Direction)
+                </option>
+            }
+        </select>
+    </div>
+    <div class="col-md-5">
+        <label for="StampText" class="form-label small fw-semibold mb-1">
+            @(isRtl ? "نص الختم" : "Stamp Label")
+        </label>
+        <input id="StampText" name="StampText" type="text" class="form-control form-control-sm" />
+        <input id="StampColorHex" name="StampColorHex" type="hidden" value="#155b4b" />
+    </div>
+</div>
+
+<script>
+    (() => {
+        const sel = document.getElementById('DocumentTemplateId');
+        if (!sel) return;
+        sel.addEventListener('change', () => {
+            const opt = sel.options[sel.selectedIndex];
+            if (!opt || !opt.value) return;
+
+            const stampEl = document.getElementById('StampText');
+            const colorEl = document.getElementById('StampColorHex');
+            if (stampEl) stampEl.value = opt.dataset.stamp || '';
+            if (colorEl) colorEl.value = opt.dataset.color || '#155b4b';
+
+            const bodyEl = document.getElementById('@bodyTargetId');
+            const composed = [opt.dataset.greeting, opt.dataset.body, opt.dataset.closing].filter(Boolean).join('\n\n');
+            if (bodyEl && composed && (!bodyEl.value.trim() || confirm('@(isRtl ? "استبدال النص الحالي بنص القالب المختار؟" : "Replace current text with template?")'))) {
+                bodyEl.value = composed;
+                bodyEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
+            document.dispatchEvent(new CustomEvent('arado:templateChanged', { detail: opt.dataset }));
+        });
+    })();
+</script>

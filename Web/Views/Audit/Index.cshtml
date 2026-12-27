@@ -1,0 +1,340 @@
+﻿@using Domain.Entities
+@using System.Globalization
+@using Web.Controllers
+@using Web.Helpers
+
+
+
+
+@model IEnumerable<CorrespondenceAuditLog>
+@{
+    Layout = "~/Views/Shared/_DiplomaticLayout.cshtml";
+
+    var lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var activeLang = cookieLang is "ar" or "en" or "fr" ? cookieLang : (lang is "en" or "fr" ? lang : "ar");
+    var isRtl = activeLang == "ar";
+
+    ViewData["Title"] = isRtl ? "سجل التدقيق والرقابة" : "Audit Log & Compliance";
+
+    var logs = Model?.ToList() ?? [];
+    int? correspondenceId = ViewBag.CorrespondenceId as int?;
+    int? departmentId = ViewBag.DepartmentId as int?;
+    int? empCode = ViewBag.EmpCode as int?;
+    var actionFilter = ViewBag.Action as string ?? "";
+    DateTime? fromDate = ViewBag.FromDate as DateTime?;
+    DateTime? toDate = ViewBag.ToDate as DateTime?;
+
+    var departments = ViewBag.Departments as IEnumerable<DepartmentAuditDropdownItem> ?? [];
+    var employees = ViewBag.Employees as IEnumerable<EmployeeAuditDropdownItem> ?? [];
+    var correspondences = ViewBag.Correspondences as IEnumerable<CorrespondenceAuditDropdownItem> ?? [];
+    var employeeNames = ViewBag.EmployeeNames as IDictionary<int, string> ?? new Dictionary<int, string>();
+    var deptNamesDict = departments
+    .GroupBy(d => d.DeptId)
+    .ToDictionary(
+        g => g.Key,
+        g => string.IsNullOrWhiteSpace(g.First().DeptName)
+            ? $"Dept #{g.Key}"
+            : g.First().DeptName.Trim());
+
+    IReadOnlyDictionary<int, string> deptNamesReadOnly =
+        ViewBag.DeptNames as IReadOnlyDictionary<int, string>
+        ?? deptNamesDict;
+    var cleanAction = string.IsNullOrWhiteSpace(actionFilter) ||
+                      string.Equals(actionFilter.Trim(), "Index", StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(actionFilter.Trim(), "ExportCsv", StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(actionFilter.Trim(), "All", StringComparison.OrdinalIgnoreCase)
+        ? null
+        : actionFilter.Trim();
+
+    var exportRouteValues = new Dictionary<string, string?>
+    {
+        ["correspondenceId"] = correspondenceId?.ToString(),
+        ["departmentId"] = departmentId?.ToString(),
+        ["empCode"] = empCode?.ToString(),
+        ["fromDate"] = fromDate?.ToString("yyyy-MM-dd"),
+        ["toDate"] = toDate?.ToString("yyyy-MM-dd")
+    };
+
+    if (!string.IsNullOrWhiteSpace(cleanAction))
+        exportRouteValues["action"] = cleanAction;
+}
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold" style="color: var(--dip-navy);">
+            <i class="bi bi-shield-check me-2" style="color: var(--dip-gold);"></i>
+            @(isRtl ? "سجل التدقيق والرقابة" : "Audit Log & Compliance")
+        </h4>
+        <div class="text-muted small">
+            @(isRtl ? "تتبع العمليات والوصول والتعديلات وتصدير التقارير بصيغة CSV" : "Track actions, access, changes, and export CSV reports")
+        </div>
+    </div>
+
+    <a asp-controller="Audit"
+       asp-action="ExportCsv"
+       asp-all-route-data="exportRouteValues"
+       class="btn btn-success fw-semibold">
+        <i class="bi bi-filetype-csv me-1"></i>
+        @(isRtl ? "تصدير CSV" : "Export CSV")
+    </a>
+</div>
+
+<!-- Filters Card -->
+<div class="dip-card p-3 mb-3">
+    <form method="get" asp-controller="Audit" asp-action="Index" class="row g-2 align-items-end">
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold">@(isRtl ? "المعاملة" : "Correspondence")</label>
+            <input type="text" id="corrSearch" class="form-control form-control-sm mb-1"
+                   placeholder="@(isRtl ? "بحث برقم أو موضوع المعاملة..." : "Search corr. # or subject...")" />
+            <select id="correspondenceSelect" name="correspondenceId" class="form-select form-select-sm">
+                <option value="">@(isRtl ? "كل المعاملات" : "All Correspondences")</option>
+                @foreach (var corr in correspondences)
+                {
+                    <option value="@corr.Id"
+                            data-dept="@corr.DepartmentId"
+                            selected="@(correspondenceId == corr.Id)">
+                        @corr.DisplayName
+                    </option>
+                }
+            </select>
+        </div>
+
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold">@(isRtl ? "الإدارة" : "Department")</label>
+            <input type="text" id="deptSearch" class="form-control form-control-sm mb-1"
+                   placeholder="@(isRtl ? "بحث في الإدارات..." : "Search dept...")" />
+            <select id="departmentSelect" name="departmentId" class="form-select form-select-sm">
+                <option value="">@(isRtl ? "كل الإدارات" : "All Departments")</option>
+                @foreach (var dept in departments)
+                {
+                    <option value="@dept.DeptId" selected="@(departmentId == dept.DeptId)">@dept.DeptName</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold">@(isRtl ? "الموظف" : "Employee")</label>
+            <input type="text" id="empSearch" class="form-control form-control-sm mb-1"
+                   placeholder="@(isRtl ? "بحث في الموظفين..." : "Search employee...")" />
+            <select id="employeeSelect" name="empCode" class="form-select form-select-sm">
+                <option value="">@(isRtl ? "كل الموظفين" : "All Employees")</option>
+                @foreach (var emp in employees)
+                {
+                    <option value="@emp.EmpCode"
+                            data-dept="@emp.DepartmentId"
+                            selected="@(empCode == emp.EmpCode)">
+                        @emp.FullNameAr
+                    </option>
+                }
+            </select>
+        </div>
+
+        <div class="col-12 col-md-2">
+            <label class="form-label small fw-semibold">@(isRtl ? "نوع الإجراء" : "Action")</label>
+            <input type="text" name="action" value="@cleanAction" class="form-control form-control-sm"
+                   placeholder="@(isRtl ? "مثال: MobileQrScanned" : "e.g. MobileQrScanned")" />
+        </div>
+
+        <div class="col-6 col-md-1">
+            <label class="form-label small fw-semibold">@(isRtl ? "من" : "From")</label>
+            <input type="date" name="fromDate" value="@fromDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        </div>
+
+        <div class="col-6 col-md-1 d-flex gap-1">
+            <div class="flex-fill">
+                <label class="form-label small fw-semibold">@(isRtl ? "إلى" : "To")</label>
+                <input type="date" name="toDate" value="@toDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+            </div>
+        </div>
+
+        <div class="col-12 d-flex justify-content-end gap-1 mt-2">
+            <button type="submit" class="btn btn-sm btn-primary">
+                <i class="bi bi-search me-1"></i>
+                @(isRtl ? "بحث" : "Search")
+            </button>
+            <a asp-controller="Audit" asp-action="Index" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>
+                @(isRtl ? "إعادة ضبط" : "Reset")
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- Audit Table -->
+<div class="dip-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 80px;">#</th>
+                    <th style="width: 170px;">@(isRtl ? "التوقيت" : "Timestamp")</th>
+                    <th style="width: 120px;">@(isRtl ? "المعاملة" : "Corr. ID")</th>
+                    <th style="width: 210px;">@(isRtl ? "الموظف" : "Employee")</th>
+                    <th style="width: 200px;">@(isRtl ? "الإجراء" : "Action")</th>
+                    <th>@(isRtl ? "التفاصيل" : "Details")</th>
+                    <th style="width: 140px;">IP</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (logs.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="text-center py-5 text-muted">
+                            <i class="bi bi-shield-slash fs-3 d-block mb-2"></i>
+                            @(isRtl ? "لا توجد سجلات تدقيق مطابقة للفلاتر الحالية." : "No audit entries match the selected filters.")
+                        </td>
+                    </tr>
+                }
+                else
+                {
+
+
+                    @foreach (var log in logs)
+                    {
+                        var empLabel = employeeNames.TryGetValue(log.EmpCode, out var name)
+                        ? name
+                        : log.EmpCode.ToString();
+
+                        var actionLabel = AuditFormattingHelper.FormatActionLabel(log.Action, activeLang);
+                        var formattedDetails = AuditFormattingHelper.FormatDetailsForDisplay(
+                        log.Details,
+                        deptNamesReadOnly,
+                        activeLang);
+
+                        var badgeClass = log.Action switch
+                        {
+                            "SlaBreached" => "bg-danger-subtle text-danger border-danger-subtle",
+                            "SlaWarning" => "bg-warning-subtle text-dark border-warning-subtle",
+                            _ => "bg-dark-subtle text-dark border"
+                        };
+
+                        <tr>
+                            <td class="text-muted small">@log.Id</td>
+                            <td class="small text-nowrap">@log.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+                            <td>
+                                @if (log.CorrespondenceId > 0)
+                                {
+                                    <a asp-controller="Correspondence" asp-action="Details" asp-route-id="@log.CorrespondenceId"
+                                       class="badge bg-primary-subtle text-primary text-decoration-none">
+                                        #@log.CorrespondenceId
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-light text-muted border">—</span>
+                                }
+                            </td>
+                            <td class="small fw-semibold">@empLabel</td>
+                            <td>
+                                <span class="badge border @badgeClass" title="@log.Action">@actionLabel</span>
+                            </td>
+                            <td class="small" style="max-width: 420px;">
+                                <div class="text-truncate" title="@log.Details">@formattedDetails</div>
+                            </td>
+                            <td class="small text-muted font-monospace">@(log.IpAddress ?? "—")</td>
+                        </tr>
+                    }
+
+
+
+
+
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+
+
+@{
+    int currentPage = ViewBag.Page as int? ?? 1;
+    int totalPages = ViewBag.TotalPages as int? ?? 1;
+    int totalCount = ViewBag.TotalCount as int? ?? logs.Count;
+
+    Dictionary<string, string?> BuildPageRoute(int targetPage)
+    {
+        var route = new Dictionary<string, string?>(exportRouteValues)
+        {
+            ["page"] = targetPage.ToString()
+        };
+        return route;
+    }
+}
+
+@if (totalPages > 1)
+{
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 mt-3 small text-muted">
+        <div>
+            @(isRtl
+                    ? $"إجمالي السجلات: {totalCount} — صفحة {currentPage} من {totalPages}"
+                    : $"Total: {totalCount} — Page {currentPage} of {totalPages}")
+    </div>
+    <nav aria-label="Audit pagination">
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                <a class="page-link" asp-controller="Audit" asp-action="Index" asp-all-route-data="@BuildPageRoute(currentPage - 1)">
+                    @(isRtl ? "السابق" : "Prev")
+                </a>
+            </li>
+
+            @for (var p = Math.Max(1, currentPage - 2); p <= Math.Min(totalPages, currentPage + 2); p++)
+                {
+                    <li class="page-item @(p == currentPage ? "active" : "")">
+                        <a class="page-link" asp-controller="Audit" asp-action="Index" asp-all-route-data="@BuildPageRoute(p)">@p</a>
+                    </li>
+                }
+
+                <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                    <a class="page-link" asp-controller="Audit" asp-action="Index" asp-all-route-data="@BuildPageRoute(currentPage + 1)">
+                        @(isRtl ? "التالي" : "Next")
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    </div>
+}
+
+
+<script>
+    (() => {
+        const corrSearch = document.getElementById('corrSearch');
+        const corrSelect = document.getElementById('correspondenceSelect');
+        const deptSearch = document.getElementById('deptSearch');
+        const deptSelect = document.getElementById('departmentSelect');
+        const empSearch = document.getElementById('empSearch');
+        const empSelect = document.getElementById('employeeSelect');
+
+        const filterSelect = (select, term, deptFilter = '') => {
+            if (!select) return;
+            const q = (term || '').trim().toLowerCase();
+            Array.from(select.options).forEach((opt, idx) => {
+                if (idx === 0) return;
+                const matchesText = !q || opt.textContent.toLowerCase().includes(q);
+                const matchesDept = !deptFilter || opt.dataset.dept === deptFilter;
+                opt.hidden = !(matchesText && matchesDept);
+            });
+        };
+
+        const applyInitialFilters = () => {
+            const selectedDept = deptSelect?.value || '';
+            filterSelect(empSelect, empSearch?.value, selectedDept);
+            filterSelect(corrSelect, corrSearch?.value, selectedDept);
+        };
+
+        applyInitialFilters();
+
+        deptSearch?.addEventListener('input', () => filterSelect(deptSelect, deptSearch.value));
+        empSearch?.addEventListener('input', () => filterSelect(empSelect, empSearch.value, deptSelect?.value));
+        corrSearch?.addEventListener('input', () => filterSelect(corrSelect, corrSearch.value, deptSelect?.value));
+
+        deptSelect?.addEventListener('change', () => {
+            const selectedDept = deptSelect.value;
+            if (empSelect) empSelect.value = '';
+            if (corrSelect) corrSelect.value = '';
+            filterSelect(empSelect, empSearch?.value, selectedDept);
+            filterSelect(corrSelect, corrSearch?.value, selectedDept);
+        });
+    })();
+</script>

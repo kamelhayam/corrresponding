@@ -1,0 +1,82 @@
+﻿@using Domain.Enums
+@{
+    ViewData["Title"] = "تأكيد إعادة المعاملة";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var correspondenceId = (int)(ViewBag.CorrespondenceId ?? 0);
+    var referenceNumber = (string)(ViewBag.ReferenceNumber ?? $"#{correspondenceId}");
+    var subject = (string)(ViewBag.Subject ?? string.Empty);
+    var currentStatus = (string)(ViewBag.CurrentStatus ?? string.Empty);
+    var targetStatus = ViewBag.TargetStatus is CorrespondenceStatus ts
+        ? ts
+        : CorrespondenceStatus.InProgress;
+    var exp = (long)(ViewBag.Exp ?? 0L);
+    var token = (string)(ViewBag.Token ?? string.Empty);
+    var goToEditMemo = ViewBag.GoToEditMemo is bool g && g;
+
+    var targetStatusLabel = targetStatus == CorrespondenceStatus.PendingApproval
+        ? "بانتظار الاعتماد"
+        : "قيد المعالجة";
+
+    var buttonLabel = targetStatus == CorrespondenceStatus.PendingApproval
+        ? "تأكيد وإعادة إلى (بانتظار الاعتماد)"
+        : "تأكيد وإعادة إلى (قيد المعالجة)";
+}
+
+<div class="container py-4" dir="rtl" style="max-width: 720px;">
+    <div class="card shadow-sm border-0">
+        <div class="card-header text-white py-3" style="background-color: #0f5132;">
+            <h5 class="mb-0 fw-bold">مراسلات · تأكيد إعادة المعاملة من الرفض</h5>
+        </div>
+
+        <div class="card-body p-4">
+            <p class="text-muted mb-4">
+                لحماية المعاملة من الفتح التلقائي أو المعاينة المسبقة في البريد، لن يتم تغيير الحالة إلا بعد تأكيد النقرة بالضغط على الزر أدناه.
+            </p>
+
+            <table class="table table-bordered bg-light mb-4">
+                <tbody>
+                    <tr>
+                        <th style="width: 180px;">رقم القيد</th>
+                        <td class="fw-bold">@referenceNumber</td>
+                    </tr>
+                    <tr>
+                        <th>الموضوع</th>
+                        <td>@subject</td>
+                    </tr>
+                    <tr>
+                        <th>الحالة الحالية</th>
+                        <td><span class="badge bg-danger">@currentStatus</span></td>
+                    </tr>
+                    <tr>
+                        <th>الحالة بعد التأكيد</th>
+                        <td><span class="badge bg-success">@targetStatusLabel</span></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <form asp-action="ResumeFromRejection" asp-controller="Correspondence" method="post" class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                @Html.AntiForgeryToken()
+
+                <input type="hidden" name="id" value="@correspondenceId" />
+                <input type="hidden" name="targetStatus" value="@targetStatus" />
+                <input type="hidden" name="exp" value="@exp" />
+                <input type="hidden" name="token" value="@token" />
+                <input type="hidden" name="goToEditMemo" value="@goToEditMemo.ToString().ToLowerInvariant()" />
+
+                <a asp-action="Details"
+                   asp-controller="Correspondence"
+                   asp-route-id="@correspondenceId"
+                   class="btn btn-outline-secondary">
+                    إلغاء والعودة للتفاصيل
+                </a>
+
+                <button type="submit"
+                        class="btn text-white fw-bold px-4"
+                        style="background-color: #0f5132;">
+                    @buttonLabel
+                </button>
+            </form>
+        </div>
+    </div>
+</div>

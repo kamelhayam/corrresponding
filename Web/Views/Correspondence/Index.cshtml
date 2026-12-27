@@ -1,13 +1,41 @@
-﻿@model IEnumerable<Domain.Entities.Correspondence>
+﻿@using System.Globalization
+@using Domain.Entities
+@using Domain.Enums
+
+@model IEnumerable<Domain.Entities.Correspondence>
 @using Domain.Enums
 @{
     ViewData["Title"] = "سجل المراسلات الدبلوماسية";
+    int currentPage = ViewBag.Page ?? 1;
+    int pageSize = ViewBag.PageSize ?? 20;
+    int totalCount = ViewBag.TotalCount ?? Model.Count();
+    int totalPages = ViewBag.TotalPages ?? 1;
+    int startItem = totalCount == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+    int endItem = Math.Min(currentPage * pageSize, totalCount);
+
+    var supportedLangs = new[] { "ar", "en", "fr" };
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var cultureLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+
+    var activeLang =
+        supportedLangs.Contains(langParam) ? langParam :
+        supportedLangs.Contains(cookieLang ?? "") ? cookieLang! :
+        supportedLangs.Contains(cultureLang) ? cultureLang : "ar";
+
+    var isRtl = activeLang == "ar";
+
 }
+
+
 
 <div class="container-fluid py-3" dir="rtl">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h4 class="mb-0">@ViewData["Title"]</h4>
         <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#scanLookupModal">
+                <i class="bi bi-qr-code-scan me-1"></i>مسح QR / بحث برقم
+            </button>
             <a asp-action="CreateIncoming" class="btn btn-primary">+ تسجيل وارد خارجي</a>
             <a asp-action="CreateOutgoingDraft" class="btn btn-outline-primary">+ مسودة صادر خارجي</a>
         </div>
@@ -23,12 +51,20 @@
 
     <form method="get" class="row g-2 mb-3">
         <div class="col-md-3">
-            <select name="direction" class="form-select" asp-items="Html.GetEnumSelectList<CorrespondenceDirection>()">
+            <select name="direction"
+                    class="form-select"
+                    data-searchable="true"
+                    data-placeholder="كل الاتجاهات"
+                    asp-items="Html.GetEnumSelectList<CorrespondenceDirection>()">
                 <option value="">كل الاتجاهات</option>
             </select>
         </div>
         <div class="col-md-3">
-            <select name="status" class="form-select" asp-items="Html.GetEnumSelectList<CorrespondenceStatus>()">
+            <select name="status"
+                    class="form-select"
+                    data-searchable="true"
+                    data-placeholder="كل الحالات"
+                    asp-items="Html.GetEnumSelectList<CorrespondenceStatus>()">
                 <option value="">كل الحالات</option>
             </select>
         </div>
@@ -66,6 +102,8 @@
                 {
                     @foreach (var item in Model)
                     {
+                        var statusBadge = CorrespondenceUiHelper.GetStatusBadge(item.Status);
+
                         <tr>
                             <td class="fw-semibold">@item.ReferenceNumber</td>
                             <td>@item.DocumentType</td>
@@ -73,10 +111,25 @@
                             <td>@item.SubjectAr</td>
                             <td>@item.Classification</td>
                             <td>@item.Priority</td>
-                            <td><span class="badge bg-info text-dark">@item.Status</span></td>
+                            <td>
+                                <span class="status-badge @statusBadge.CssClass" title="@item.Status">
+                                    <i class="bi bi-circle-fill" style="font-size: 0.45rem;"></i>
+                                    <span>@statusBadge.LabelAr</span>
+                                    <small class="opacity-75">(@item.Status)</small>
+                                </span>
+                            </td>
                             <td>
                                 <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-dark">
                                     تفاصيل ومتابعة
+                                </a>
+
+                                <a asp-controller="AiInsights"
+                                   asp-action="Index"
+                                   asp-route-correspondenceId="@item.Id"
+                                   class="btn btn-sm btn-outline-secondary">
+                                    <i class="bi bi-robot"></i>
+
+                                    سجل AI
                                 </a>
                             </td>
                         </tr>
@@ -84,5 +137,203 @@
                 }
             </tbody>
         </table>
+
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+            <div class="small text-muted">
+                @(isRtl
+                                ? $"عرض {startItem} إلى {endItem} من أصل {totalCount} معاملة (صفحة {currentPage} من {totalPages})"
+                                : $"Showing {startItem} to {endItem} of {totalCount} items (Page {currentPage} of {totalPages})")
+            </div>
+
+            @if (totalPages > 1)
+            {
+                <nav aria-label="Correspondence pagination">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Index"
+                               asp-route-direction="@ViewBag.Direction"
+                               asp-route-status="@ViewBag.Status"
+                               asp-route-classification="@ViewBag.Classification"
+                               asp-route-priority="@ViewBag.Priority"
+                               asp-route-organizationId="@ViewBag.OrganizationId"
+                               asp-route-search="@ViewBag.Search"
+                               asp-route-pageSize="@pageSize"
+                               asp-route-page="@(currentPage - 1)">
+                                @(isRtl ? "السابق" : "Previous")
+                            </a>
+                        </li>
+
+                        @for (int p = 1; p <= totalPages; p++)
+                        {
+                            if (p == 1 || p == totalPages || (p >= currentPage - 2 && p <= currentPage + 2))
+                            {
+                                <li class="page-item @(p == currentPage ? "active" : "")">
+                                    <a class="page-link"
+                                       asp-action="Index"
+                                       asp-route-direction="@ViewBag.Direction"
+                                       asp-route-status="@ViewBag.Status"
+                                       asp-route-classification="@ViewBag.Classification"
+                                       asp-route-priority="@ViewBag.Priority"
+                                       asp-route-organizationId="@ViewBag.OrganizationId"
+                                       asp-route-search="@ViewBag.Search"
+                                       asp-route-pageSize="@pageSize"
+                                       asp-route-page="@p">@p</a>
+                                </li>
+                            }
+                            else if (p == currentPage - 3 || p == currentPage + 3)
+                            {
+                                <li class="page-item disabled"><span class="page-link">...</span></li>
+                            }
+                        }
+
+                        <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Index"
+                               asp-route-direction="@ViewBag.Direction"
+                               asp-route-status="@ViewBag.Status"
+                               asp-route-classification="@ViewBag.Classification"
+                               asp-route-priority="@ViewBag.Priority"
+                               asp-route-organizationId="@ViewBag.OrganizationId"
+                               asp-route-search="@ViewBag.Search"
+                               asp-route-pageSize="@pageSize"
+                               asp-route-page="@(currentPage + 1)">
+                                @(isRtl ? "التالي" : "Next")
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            }
+        </div>
+
+
+
+
+    </div>
+
+
+</div>
+
+
+
+@* <!-- Add right before @section Scripts in Index.cshtml -->
+ *@
+
+<div class="modal fade" id="scanLookupModal" tabindex="-1" aria-labelledby="scanLookupModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="scanLookupModalLabel">
+                    <i class="bi bi-qr-code-scan me-1"></i>مسح رمز QR أو البحث بالرقم المرجعي
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="scanLookupForm">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="scanQrToken" class="form-label fw-semibold">رمز التحقق (QR Token)</label>
+                        <input type="text"
+                               id="scanQrToken"
+                               class="form-control"
+                               placeholder="امسح الباركود/QR أو الصق الرمز هنا..."
+                               autocomplete="off" />
+                    </div>
+                    <div class="mb-2">
+                        <label for="scanReferenceNumber" class="form-label fw-semibold">أو الرقم المرجعي للمعاملة</label>
+                        <input type="text"
+                               id="scanReferenceNumber"
+                               class="form-control"
+                               placeholder="مثال: INC-2026-0001"
+                               autocomplete="off" />
+                    </div>
+                    <div id="scanLookupFeedback" class="alert alert-danger d-none mt-3 mb-0 small"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button>
+                    <button type="submit" id="scanLookupSubmitBtn" class="btn btn-primary">
+                        <i class="bi bi-search me-1"></i>بحث وفتح المعاملة
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof window.initSearchableDropdowns === 'function') {
+                window.initSearchableDropdowns(document);
+            }
+
+            const scanUrl = '@(Url.Action("ScanLookup", "Correspondence") ?? "/Correspondence/ScanLookup")';
+            const scanModalEl = document.getElementById('scanLookupModal');
+            const scanForm = document.getElementById('scanLookupForm');
+            const tokenInput = document.getElementById('scanQrToken');
+            const refInput = document.getElementById('scanReferenceNumber');
+            const feedbackEl = document.getElementById('scanLookupFeedback');
+            const submitBtn = document.getElementById('scanLookupSubmitBtn');
+
+            function showScanError(message) {
+                if (!feedbackEl) return;
+                feedbackEl.textContent = message;
+                feedbackEl.classList.remove('d-none');
+            }
+
+            function clearScanError() {
+                if (!feedbackEl) return;
+                feedbackEl.textContent = '';
+                feedbackEl.classList.add('d-none');
+            }
+
+            scanModalEl?.addEventListener('shown.bs.modal', () => {
+                clearScanError();
+                if (tokenInput) tokenInput.value = '';
+                if (refInput) refInput.value = '';
+                tokenInput?.focus();
+            });
+
+            scanForm?.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                clearScanError();
+
+                const token = tokenInput?.value.trim() || '';
+                const referenceNumber = refInput?.value.trim() || '';
+
+                if (!token && !referenceNumber) {
+                    showScanError('يرجى إدخال أو مسح رمز QR أو الرقم المرجعي.');
+                    return;
+                }
+
+                const params = new URLSearchParams();
+                if (token) params.set('token', token);
+                if (referenceNumber) params.set('referenceNumber', referenceNumber);
+
+                if (submitBtn) submitBtn.disabled = true;
+
+                try {
+                    const response = await fetch(`${scanUrl}?${params.toString()}`, {
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                    const data = await response.json().catch(() => ({}));
+
+                    if (!response.ok) {
+                        showScanError(data.message || 'لم يتم العثور على معاملة مطابقة.');
+                        return;
+                    }
+
+                    if (data.detailsUrl) {
+                        window.location.href = data.detailsUrl;
+                    } else {
+                        showScanError('تم العثور على المعاملة ولكن تعذر تحديد رابط التفاصيل.');
+                    }
+                } catch {
+                    showScanError('حدث خطأ أثناء الاتصال بالخادم.');
+                } finally {
+                    if (submitBtn) submitBtn.disabled = false;
+                }
+            });
+        });
+    </script>
+}

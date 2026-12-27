@@ -1,0 +1,221 @@
+﻿@using Domain.Entities
+@using System.Globalization
+@model IEnumerable<AiSnippet>
+@{
+    Layout = "~/Views/Shared/_DiplomaticLayout.cshtml";
+
+    var lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var activeLang = cookieLang is "ar" or "en" or "fr" ? cookieLang : (lang is "en" or "fr" ? lang : "ar");
+    var isRtl = activeLang == "ar";
+
+    ViewData["Title"] = isRtl ? "مكتبة قصاصات الذكاء الاصطناعي" : "AI Snippets Library";
+
+    var items = Model?.ToList() ?? [];
+    var selectedCategory = ViewBag.Category as string ?? "";
+    var selectedLanguage = ViewBag.Language as string ?? "";
+    var searchTerm = ViewBag.Search as string ?? "";
+}
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1 fw-bold" style="color: var(--dip-navy);">
+            <i class="bi bi-chat-square-quote me-2" style="color: var(--dip-gold);"></i>
+            @(isRtl ? "مكتبة قصاصات الذكاء الاصطناعي" : "AI Snippets Library")
+        </h4>
+        <div class="text-muted small">
+            @(isRtl ? "قوالب رد وصياغة دبلوماسية مشتركة بين الموظفين والإدارات" : "Reusable diplomatic phrasing and reply templates")
+        </div>
+    </div>
+
+    <button class="btn btn-warning fw-semibold" type="button" data-bs-toggle="modal" data-bs-target="#createSnippetModal">
+        <i class="bi bi-plus-lg me-1"></i>
+        @(isRtl ? "إضافة قصاصة" : "New Snippet")
+    </button>
+</div>
+
+<!-- Filters Card -->
+<div class="dip-card p-3 mb-3">
+    <form method="get" asp-controller="AiSnippets" asp-action="Index" class="row g-2 align-items-end">
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold">@(isRtl ? "بحث في العنوان أو النص" : "Search title or body")</label>
+            <input type="text" name="search" value="@searchTerm" class="form-control form-control-sm"
+                   placeholder="@(isRtl ? "مثال: إحالة، رد رسمي..." : "e.g. referral, formal reply...")" />
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold">@(isRtl ? "التصنيف" : "Category")</label>
+            <select name="category" class="form-select form-select-sm" data-searchable="true">
+                <option value="">@(isRtl ? "الكل" : "All")</option>
+                @foreach (var cat in new[] { "Reply", "Referral", "Acknowledgement", "Protocol" })
+                {
+                    <option value="@cat" selected="@(selectedCategory == cat)">@cat</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold">@(isRtl ? "اللغة" : "Language")</label>
+            <select name="language" class="form-select form-select-sm">
+                <option value="">@(isRtl ? "الكل" : "All")</option>
+                <option value="ar" selected="@(selectedLanguage == "ar")">العربية (AR)</option>
+                <option value="en" selected="@(selectedLanguage == "en")">English (EN)</option>
+                <option value="fr" selected="@(selectedLanguage == "fr")">Français (FR)</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-primary flex-fill">
+                <i class="bi bi-funnel me-1"></i>@(isRtl ? "تصفية" : "Filter")
+            </button>
+            <a asp-controller="AiSnippets" asp-action="Index" class="btn btn-sm btn-outline-secondary">
+                @(isRtl ? "إعادة ضبط" : "Reset")
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- Snippets Grid -->
+@if (items.Count == 0)
+{
+    <div class="dip-card p-5 text-center text-muted">
+        <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+        <div class="fw-semibold">@(isRtl ? "لا توجد قصاصات مطابقة" : "No snippets found")</div>
+        <div class="small mt-1">@(isRtl ? "يمكنك إضافة قصاصة جديدة من الزر بالأعلى." : "Click New Snippet above to create one.")</div>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var item in items)
+        {
+            <div class="col-12 col-lg-6">
+                <div class="dip-card p-3 h-100 d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div>
+                            <h6 class="fw-bold mb-1" style="color: var(--dip-navy);">@item.TitleAr</h6>
+                            <div class="d-flex flex-wrap gap-1">
+                                <span class="badge bg-light text-dark border">@item.Category</span>
+                                <span class="badge bg-secondary-subtle text-dark">@item.Language.ToUpperInvariant()</span>
+                                @if (item.IsSharedWithDept)
+                                {
+                                    <span class="badge" style="background: var(--dip-gold-soft); color: #7c5c08; border: 1px solid rgba(197,155,39,.4);">
+                                        <i class="bi bi-people-fill me-1"></i>@(isRtl ? "مشتركة مع القسم" : "Dept Shared")
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-info-subtle text-dark">
+                                        <i class="bi bi-lock-fill me-1"></i>@(isRtl ? "خاصة" : "Private")
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="d-flex gap-1">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary copy-snippet-btn"
+                                    data-snippet-body="@item.Body"
+                                    title="@(isRtl ? "نسخ النص" : "Copy text")">
+                                <i class="bi bi-clipboard"></i>
+                            </button>
+
+                            <form asp-controller="AiSnippets" asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline"
+                                  onsubmit="return confirm('@(isRtl ? "هل أنت متأكد من حذف هذه القصاصة؟" : "Delete this snippet?")');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="@(isRtl ? "حذف" : "Delete")">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="p-2 rounded bg-light border small flex-grow-1" style="white-space: pre-wrap;">@item.Body</div>
+
+                    <div class="d-flex justify-content-between align-items-center text-muted small mt-2 pt-2 border-top">
+                        <span>@(isRtl ? "المالك:" : "Owner:") #@item.OwnerEmpCode</span>
+                        <span>@item.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<!-- Create Snippet Modal -->
+<div class="modal fade" id="createSnippetModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <form asp-controller="AiSnippets" asp-action="Create" method="post">
+                @Html.AntiForgeryToken()
+                <div class="modal-header" style="background: var(--dip-navy); color: #fff;">
+                    <h5 class="modal-title fw-bold">
+                        <i class="bi bi-plus-circle me-2" style="color: var(--dip-gold);"></i>
+                        @(isRtl ? "إضافة قصاصة جديدة" : "Create AI Snippet")
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">@(isRtl ? "العنوان" : "Title")</label>
+                        <input type="text" name="TitleAr" maxlength="150" required class="form-control" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-semibold">@(isRtl ? "التصنيف" : "Category")</label>
+                        <select name="Category" class="form-select">
+                            <option value="Reply">Reply</option>
+                            <option value="Referral">Referral</option>
+                            <option value="Acknowledgement">Acknowledgement</option>
+                            <option value="Protocol">Protocol</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-semibold">@(isRtl ? "اللغة" : "Language")</label>
+                        <select name="Language" class="form-select">
+                            <option value="ar">ar</option>
+                            <option value="en">en</option>
+                            <option value="fr">fr</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">@(isRtl ? "نص القصاصة" : "Body")</label>
+                        <textarea name="Body" rows="5" required class="form-control"></textarea>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="IsSharedWithDept" value="true" id="shareDeptCheck" />
+                            <label class="form-check-label" for="shareDeptCheck">
+                                @(isRtl ? "مشاركة القصاصة مع موظفي القسم الحالي" : "Share with current department")
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                        @(isRtl ? "إلغاء" : "Cancel")
+                    </button>
+                    <button type="submit" class="btn btn-primary fw-semibold">
+                        <i class="bi bi-check2 me-1"></i>@(isRtl ? "حفظ" : "Save")
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll(".copy-snippet-btn").forEach(function (btn) {
+            btn.addEventListener("click", async function () {
+                const text = btn.getAttribute("data-snippet-body") || "";
+                try {
+                    await navigator.clipboard.writeText(text);
+                    const icon = btn.querySelector("i");
+                    if (icon) {
+                        icon.className = "bi bi-check2 text-success";
+                        setTimeout(() => { icon.className = "bi bi-clipboard"; }, 1500);
+                    }
+                } catch {
+                    alert("@(isRtl ? "تعذر النسخ التلقائي" : "Could not copy automatically")");
+                }
+            });
+        });
+    </script>
+}

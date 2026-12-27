@@ -11,7 +11,14 @@ public class CorrespondenceDbContext : DbContext
         : base(options)
     {
     }
+    public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
 
+    public DbSet<RetentionPolicy> RetentionPolicies => Set<RetentionPolicy>();
+    public DbSet<ChatMessage> ChatMessages { get; set; }
+    public DbSet<UserFunctionPermission> UserFunctionPermissions { get; set; }
+    public DbSet<CorrespondenceTask> CorrespondenceTasks => Set<CorrespondenceTask>();
+    public DbSet<Meeting> Meetings => Set<Meeting>();
+    public DbSet<MeetingAttendee> MeetingAttendees => Set<MeetingAttendee>();
     public DbSet<Domain.Entities.Correspondence> Correspondences => Set<Domain.Entities.Correspondence>();
     public DbSet<CorrespondenceAction> CorrespondenceActions => Set<CorrespondenceAction>();
     public DbSet<CorrespondenceAttachment> CorrespondenceAttachments => Set<CorrespondenceAttachment>();
@@ -21,12 +28,16 @@ public class CorrespondenceDbContext : DbContext
     public DbSet<DelegationRule> DelegationRules => Set<DelegationRule>();
     public DbSet<CorrespondenceAuditLog> CorrespondenceAuditLogs => Set<CorrespondenceAuditLog>();
     public DbSet<CorrespondenceSequence> CorrespondenceSequences => Set<CorrespondenceSequence>();
-
-
+    public DbSet<CorrespondenceAiInsight> CorrespondenceAiInsights => Set<CorrespondenceAiInsight>();
+    public DbSet<AiSnippet> AiSnippets => Set<AiSnippet>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-
+       
+        modelBuilder.Entity<UserFunctionPermission>(entity =>
+        {
+            entity.HasIndex(e => new { e.EmpCode, e.FunctionKey }).IsUnique();
+        });
         modelBuilder.Entity<Domain.Entities.Correspondence>(entity =>
         {
             entity.ToTable("Correspondences");

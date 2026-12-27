@@ -1,0 +1,259 @@
+﻿@using System.Globalization
+@using Infrastructure.Services
+@{
+    var employees = ViewBag.Employees as IReadOnlyList<DirectoryEmployee> ?? [];
+    var selectedPeer = ViewBag.SelectedPeerEmpCode as int?;
+    var currentEmpCode = User.FindFirst("EmpCode")?.Value ?? "0";
+
+    var lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+    var isRtl = lang == "ar";
+}
+
+<div class="container-fluid py-3" dir="@(isRtl ? "rtl" : "ltr")">
+    <div class="row g-3" style="height: 75vh;">
+        <!-- قائمة الموظفين -->
+        <div class="col-md-4 col-lg-3 h-100 d-flex flex-column border rounded bg-white p-0">
+            <div class="p-3 border-bottom bg-light">
+                <h6 class="mb-2 fw-semibold">
+                    @(lang == "en" ? "Internal Chat" : lang == "fr" ? "Chat interne" : "المحادثة الداخلية")
+                </h6>
+                <input type="text" id="peerSearch" class="form-control form-control-sm"
+                       placeholder="@(lang == "en" ? "Search employee..." : lang == "fr" ? "Rechercher..." : "بحث عن موظف...")" />
+            </div>
+
+            <div class="list-group list-group-flush overflow-auto flex-grow-1" id="peerList">
+                @foreach (var emp in employees)
+                {
+                    if (emp.EmpCode.ToString() == currentEmpCode) continue;
+                    var active = selectedPeer.HasValue && selectedPeer.Value == emp.EmpCode ? "active" : "";
+                    <button type="button"
+                            class="list-group-item list-group-item-action peer-item d-flex justify-content-between align-items-center @active"
+                            data-emp-code="@emp.EmpCode"
+                            data-emp-name="@emp.FullNameAr">
+                        <div>
+                            <div class="fw-semibold small">@emp.FullNameAr</div>
+                            <div class="text-muted small">#@emp.EmpCode</div>
+                        </div>
+                        <span class="badge rounded-pill bg-danger unread-badge d-none" data-unread-for="@emp.EmpCode">0</span>
+                    </button>
+
+
+                }
+            </div>
+        </div>
+
+        <!-- نافذة المحادثة -->
+        <div class="col-md-8 col-lg-9 h-100 d-flex flex-column border rounded bg-white p-0">
+            <div class="p-3 border-bottom bg-light d-flex justify-content-between align-items-center">
+                <div>
+                    <div id="chatHeaderName" class="fw-semibold">
+                        @(lang == "en" ? "Select a colleague" : lang == "fr" ? "Sélectionnez un collègue" : "اختر زميلاً لبدء المحادثة")
+                    </div>
+                    <small id="chatConnStatus" class="text-muted">Connecting...</small>
+                </div>
+                <div class="d-flex align-items-center gap-2" style="width: 220px;">
+                    <input type="number" id="corrIdInput" class="form-control form-control-sm"
+                           placeholder="@(lang == "en" ? "Corr. ID (optional)" : lang == "fr" ? "N° courrier" : "رقم المعاملة (اختياري)")" />
+                </div>
+            </div>
+
+            <div id="messagesBox" class="flex-grow-1 p-3 overflow-auto d-flex flex-column gap-2 bg-body-tertiary"></div>
+
+            <form id="chatForm" class="p-3 border-top d-flex gap-2 bg-white">
+                <input type="text" id="messageInput" class="form-control" autocomplete="off"
+                       placeholder="@(lang == "en" ? "Type a message..." : lang == "fr" ? "Écrire un message..." : "اكتب رسالتك...")" />
+                <button type="submit" id="sendBtn" class="btn btn-primary px-4" disabled>
+                    <i class="bi bi-send"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script>
+        (() => {
+            const currentEmpCode = Number('@currentEmpCode');
+            let activePeerCode = @(selectedPeer?.ToString() ?? "null");
+
+            const peerList = document.getElementById('peerList');
+            const peerSearch = document.getElementById('peerSearch');
+            const headerName = document.getElementById('chatHeaderName');
+            const connStatus = document.getElementById('chatConnStatus');
+            const messagesBox = document.getElementById('messagesBox');
+            const chatForm = document.getElementById('chatForm');
+            const messageInput = document.getElementById('messageInput');
+            const corrIdInput = document.getElementById('corrIdInput');
+            const sendBtn = document.getElementById('sendBtn');
+
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl('/hubs/chat')
+                .withAutomaticReconnect()
+                .build();
+
+            function appendMessage(msg) {
+                const isMine = Number(msg.senderEmpCode ?? msg.SenderEmpCode) === currentEmpCode;
+                const body = msg.body ?? msg.Body ?? '';
+                const time = msg.sentAtUtc ?? msg.SentAtUtc ?? '';
+                const corrId = msg.correspondenceId ?? msg.CorrespondenceId;
+
+                const wrap = document.createElement('div');
+                wrap.className = `d-flex ${isMine ? 'justify-content-end' : 'justify-content-start'}`;
+
+                const bubble = document.createElement('div');
+                bubble.className = `p-2 px-3 rounded-3 shadow-sm ${isMine ? 'bg-primary text-white' : 'bg-white border'}`;
+                bubble.style.maxWidth = '70%';
+
+                bubble.innerHTML = `
+                    <div class="small" style="white-space: pre-wrap;">${escapeHtml(body)}</div>
+                    <div class="d-flex justify-content-between gap-3 mt-1 opacity-75" style="font-size: 0.72rem;">
+                        <span>${corrId ? '#' + corrId : ''}</span>
+                        <span>${escapeHtml(time)}</span>
+                    </div>
+                `;
+
+                wrap.appendChild(bubble);
+                messagesBox.appendChild(wrap);
+                messagesBox.scrollTop = messagesBox.scrollHeight;
+            }
+
+            function escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+                    function setUnreadBadge(empCode, count) {
+            const badge = document.querySelector(`.unread-badge[data-unread-for="${empCode}"]`);
+            if (!badge) return;
+            const safeCount = Math.max(0, Number(count) || 0);
+            badge.textContent = String(safeCount);
+            badge.classList.toggle('d-none', safeCount === 0);
+        }
+
+        async function refreshUnreadCounts() {
+            const res = await fetch('/Chat/UnreadCounts');
+            if (!res.ok) return;
+            const list = await res.json();
+            document.querySelectorAll('.unread-badge').forEach(b => setUnreadBadge(b.dataset.unreadFor, 0));
+            list.forEach(item => setUnreadBadge(item.senderEmpCode ?? item.SenderEmpCode, item.count ?? item.Count));
+        }
+
+        function getAntiForgeryToken() {
+            return document.querySelector('input[name="__RequestVerificationToken"]')?.value ?? '';
+        }
+        let selectPeerSeq = 0;
+
+        async function selectPeer(empCode, empName) {
+            const seq = ++selectPeerSeq;
+
+            activePeerCode = Number(empCode);
+            headerName.textContent = `${empName} (#${activePeerCode})`;
+            sendBtn.disabled = false;
+
+            document.querySelectorAll('.peer-item').forEach(btn => {
+                btn.classList.toggle('active', Number(btn.dataset.empCode) === activePeerCode);
+            });
+
+            setUnreadBadge(activePeerCode, 0);
+            messagesBox.innerHTML = '';
+
+            const res = await fetch(`/Chat/History?peerEmpCode=${activePeerCode}`, {
+                credentials: 'same-origin'
+            });
+
+            if (seq !== selectPeerSeq) return;
+
+            if (res.ok) {
+                const history = await res.json();
+                history.forEach(appendMessage);
+            }
+
+            const token = getAntiForgeryToken();
+            const markRes = await fetch(`/Chat/MarkRead?peerEmpCode=${activePeerCode}`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: token ? { 'RequestVerificationToken': token } : {}
+            });
+
+            if (seq === selectPeerSeq && markRes.ok) {
+                setUnreadBadge(activePeerCode, 0);
+            }
+        }
+            peerList.addEventListener('click', (e) => {
+                const btn = e.target.closest('.peer-item');
+                if (!btn) return;
+                selectPeer(btn.dataset.empCode, btn.dataset.empName);
+            });
+
+            peerSearch.addEventListener('input', () => {
+                const q = peerSearch.value.trim().toLowerCase();
+                document.querySelectorAll('.peer-item').forEach(btn => {
+                    const match = btn.textContent.toLowerCase().includes(q);
+                    btn.classList.toggle('d-none', !match);
+                });
+            });
+
+               connection.on('ReceiveMessage', async (msg) => {
+            const sender = Number(msg.senderEmpCode ?? msg.SenderEmpCode);
+            const receiver = Number(msg.receiverEmpCode ?? msg.ReceiverEmpCode);
+
+            const isForCurrentUser = receiver === currentEmpCode;
+            const isOpenConversation =
+                activePeerCode &&
+                ((sender === activePeerCode && receiver === currentEmpCode) ||
+                 (sender === currentEmpCode && receiver === activePeerCode));
+
+            if (isOpenConversation) {
+                appendMessage(msg);
+
+                if (isForCurrentUser) {
+                    setUnreadBadge(sender, 0);
+                    const token = getAntiForgeryToken();
+                    await fetch(`/Chat/MarkRead?peerEmpCode=${sender}`, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: token ? { 'RequestVerificationToken': token } : {}
+                    }).catch(() => {});
+                }
+                return;
+            }
+
+            if (isForCurrentUser && sender !== currentEmpCode) {
+                const badge = document.querySelector(`.unread-badge[data-unread-for="${sender}"]`);
+                const current = Number(badge?.textContent || '0');
+                setUnreadBadge(sender, current + 1);
+            }
+        });
+            chatForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const text = messageInput.value.trim();
+                if (!text || !activePeerCode) return;
+
+                const corrVal = corrIdInput.value ? Number(corrIdInput.value) : null;
+                sendBtn.disabled = true;
+                try {
+                    await connection.invoke('SendDirectMessage', activePeerCode, text, corrVal);
+                    messageInput.value = '';
+                } finally {
+                    sendBtn.disabled = false;
+                    messageInput.focus();
+                }
+            });
+
+            connection.start()
+                .then(() => {
+                    connStatus.textContent = 'Connected';
+                    connStatus.className = 'text-success small';
+                    if (activePeerCode) {
+                        const btn = document.querySelector(`.peer-item[data-emp-code="${activePeerCode}"]`);
+                        if (btn) selectPeer(btn.dataset.empCode, btn.dataset.empName);
+                    }
+                })
+                .catch(() => {
+                    connStatus.textContent = 'Disconnected';
+                    connStatus.className = 'text-danger small';
+                });
+        })();
+    </script>
+}

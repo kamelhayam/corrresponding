@@ -1,0 +1,335 @@
+﻿@using Domain.Entities
+@using Domain.Enums
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model IReadOnlyList<CorrespondenceTask>
+
+@{
+    ViewData["Title"] = "إدارة المهام";
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+
+    var filterEmployees = ViewBag.FilterEmployees as IEnumerable<SelectListItem>
+        ?? ViewBag.Employees as IEnumerable<SelectListItem>
+        ?? [];
+    var filterDepartments = ViewBag.FilterDepartments as IEnumerable<SelectListItem>
+        ?? ViewBag.Departments as IEnumerable<SelectListItem>
+        ?? [];
+    var createDepartments = ViewBag.Departments as IEnumerable<SelectListItem> ?? [];
+
+    var employeeNames = ViewBag.EmployeeNames as IDictionary<int, string> ?? new Dictionary<int, string>();
+    var departmentNames = ViewBag.DepartmentNames as IDictionary<int, string> ?? new Dictionary<int, string>();
+
+    var currentStatus = ViewBag.Status as string;
+    var currentSearch = ViewBag.Search as string;
+    var dueFrom = ViewBag.DueFrom as string;
+    var dueTo = ViewBag.DueTo as string;
+    var overdueOnly = ViewBag.OverdueOnly is true;
+    var currentPriority = ViewBag.Priority as PriorityLevel?;
+    var nowUtc = DateTime.UtcNow;
+}
+
+<div class="dip-card p-3 p-md-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="fw-bold mb-0">@ViewData["Title"]</h5>
+        <span class="badge bg-secondary">الإجمالي: @Model.Count</span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            @successMessage
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="إغلاق"></button>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            @errorMessage
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="إغلاق"></button>
+        </div>
+    }
+
+    <!-- البحث والفلترة -->
+    <form asp-action="Index" method="get" class="row g-2 border rounded p-3 mb-4 bg-white">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">بحث</label>
+            <input type="text"
+                   name="search"
+                   value="@currentSearch"
+                   class="form-control form-control-sm"
+                   placeholder="عنوان، وصف، رقم معاملة، أو كود..." />
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">الإدارة</label>
+            <select id="filterDeptSelect" name="assignedToDepartmentId" class="form-select form-select-sm" asp-items="filterDepartments">
+                <option value="">-- كل الإدارات --</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">الموظف</label>
+            <select id="filterEmpSelect"
+                    name="assignedToEmpCode"
+                    class="form-select form-select-sm"
+                    data-selected="@(ViewBag.AssignedToEmpCode ?? "")">
+                <option value="">-- كل الموظفين --</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">الحالة</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">-- كل الحالات --</option>
+                <option value="Open" selected="@(currentStatus == "Open")">Open</option>
+                <option value="InProgress" selected="@(currentStatus == "InProgress")">InProgress</option>
+                <option value="Completed" selected="@(currentStatus == "Completed")">Completed</option>
+                <option value="Cancelled" selected="@(currentStatus == "Cancelled")">Cancelled</option>
+            </select>
+        </div>
+
+        <div class="col-md-1">
+            <label class="form-label small fw-semibold mb-1">الأولوية</label>
+            <select name="priority" class="form-select form-select-sm">
+                <option value="">الكل</option>
+                @foreach (var p in Enum.GetValues<PriorityLevel>())
+                {
+                    <option value="@p" selected="@(currentPriority == p)">@p</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-2 d-flex align-items-end gap-1">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1">بحث</button>
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm">إعادة ضبط</a>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">من تاريخ</label>
+            <input type="date" name="dueFrom" value="@dueFrom" class="form-control form-control-sm" />
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">إلى تاريخ</label>
+            <input type="date" name="dueTo" value="@dueTo" class="form-control form-control-sm" />
+        </div>
+
+        <div class="col-md-8 d-flex align-items-end">
+            <div class="form-check mb-1">
+                <input type="checkbox"
+                       class="form-check-input"
+                       id="overdueOnly"
+                       name="overdueOnly"
+                       value="true"
+                       checked="@(overdueOnly ? "checked" : null)" />
+                <label class="form-check-label small" for="overdueOnly">المهام المتأخرة فقط</label>
+            </div>
+        </div>
+    </form>
+
+    <!-- إضافة مهمة جديدة -->
+    <form asp-action="Create" method="post" class="row g-3 border rounded p-3 mb-4 bg-light">
+        @Html.AntiForgeryToken()
+
+        <div class="col-md-4">
+            <label class="form-label fw-semibold">عنوان المهمة</label>
+            <input type="text" name="Title" class="form-control" required />
+        </div>
+
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">الإدارة (اختياري)</label>
+            <select id="createDeptSelect" name="AssignedToDepartmentId" class="form-select" asp-items="createDepartments">
+                <option value="">-- اختر الإدارة --</option>
+            </select>
+        </div>
+
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">الموظف المسؤول</label>
+            <select id="createEmpSelect" name="AssignedToEmpCode" class="form-select" required>
+                <option value="">-- اختر المسؤول --</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label fw-semibold">الأولوية</label>
+            <select name="Priority" class="form-select" asp-items="Html.GetEnumSelectList<PriorityLevel>()"></select>
+        </div>
+
+        <!-- في Views/Tasks/Index.cshtml داخل فورم Create -->
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">المعاملة (اختياري)</label>
+            <select name="CorrespondenceId" class="form-select" asp-items="ViewBag.Correspondences">
+                <option value="">-- بدون معاملة --</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label fw-semibold">تاريخ الاستحقاق</label>
+            <input type="date" name="DueDate" class="form-control" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label fw-semibold">الوصف</label>
+            <input type="text" name="Description" class="form-control" />
+        </div>
+
+        <div class="col-md-2 d-flex align-items-end">
+            <button type="submit" class="btn btn-success w-100">إضافة مهمة</button>
+        </div>
+    </form>
+
+    <!-- جدول المهام -->
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>العنوان</th>
+                    <th>المسؤول</th>
+                    <th>الإدارة</th>
+                    <th>المعاملة</th>
+                    <th>الأولوية</th>
+                    <th>الاستحقاق</th>
+                    <th>الحالة</th>
+                    <th style="min-width: 240px;">إجراء</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">لا توجد مهام مطابقة.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var task in Model)
+                    {
+                        var isOverdue = task.Status != "Completed"
+                        && task.DueDate.HasValue
+                        && task.DueDate.Value < nowUtc;
+
+                        var empLabel = employeeNames.TryGetValue(task.AssignedToEmpCode, out var empName)
+                        ? $"{empName} ({task.AssignedToEmpCode})"
+                        : task.AssignedToEmpCode.ToString();
+
+                        var deptLabel = task.AssignedToDepartmentId.HasValue
+                        && departmentNames.TryGetValue(task.AssignedToDepartmentId.Value, out var deptName)
+                        ? deptName
+                        : (task.AssignedToDepartmentId?.ToString() ?? "-");
+
+                        <tr class="@(isOverdue ? "table-danger" : "")">
+                            <td>
+                                <div class="fw-semibold">@task.Title</div>
+                                @if (!string.IsNullOrWhiteSpace(task.Description))
+                                {
+                                    <div class="small text-muted">@task.Description</div>
+                                }
+                            </td>
+                            <td>@empLabel</td>
+                            <td>@deptLabel</td>
+                            <td>@(task.Correspondence?.ReferenceNumber ?? (task.CorrespondenceId?.ToString() ?? "-"))</td>
+                            <td>@task.Priority</td>
+                            <td>@(task.DueDate?.ToLocalTime().ToString("yyyy-MM-dd") ?? "-")</td>
+                            <td>
+                                <span class="badge @(task.Status == "Completed" ? "bg-success" : isOverdue ? "bg-danger" : "bg-primary")">
+                                    @task.Status
+                                </span>
+                            </td>
+                            <td>
+                                @if (task.Status != "Completed")
+                                {
+                                    <form asp-action="Complete" method="post" class="d-flex gap-1">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@task.Id" />
+                                        <input type="text"
+                                               name="notes"
+                                               class="form-control form-control-sm"
+                                               placeholder="ملاحظات الإغلاق..." />
+                                        <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">إغلاق</button>
+                                    </form>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(task.CompletionNotes))
+                                {
+                                    <small class="text-muted">@task.CompletionNotes</small>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    (() => {
+        const rawCatalog = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                        ViewBag.EmployeesCatalog ?? Array.Empty<object>(),
+                        new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = null }));
+
+        const employeesCatalog = Array.isArray(rawCatalog) ? rawCatalog : [];
+        const employeesUrl = '@Url.Action("EmployeesByDepartment", "Tasks")';
+
+        const getEmpCode = (e) => e.EmpCode ?? e.empCode;
+        const getEmpName = (e) => e.FullNameAr ?? e.fullNameAr ?? '';
+        const getDeptId  = (e) => e.DepartmentId ?? e.departmentId ?? null;
+
+        const fillSelect = (empEl, list, defaultText, selectedEmpValue) => {
+            empEl.innerHTML = '';
+            empEl.add(new Option(defaultText, ''));
+
+            for (const emp of list) {
+                const code = getEmpCode(emp);
+                const name = getEmpName(emp);
+                if (code == null) continue;
+
+                const opt = new Option(`${name} (${code})`, String(code));
+                if (selectedEmpValue && String(code) === String(selectedEmpValue)) {
+                    opt.selected = true;
+                }
+                empEl.add(opt);
+            }
+        };
+
+        const bindDepartmentEmployees = (deptSelectId, empSelectId, preserveSelected = false) => {
+            const deptEl = document.getElementById(deptSelectId);
+            const empEl = document.getElementById(empSelectId);
+            if (!deptEl || !empEl) return;
+
+            const defaultText = empEl.options[0]?.text || '-- اختر --';
+            const initialSelected = preserveSelected
+                ? (empEl.getAttribute('data-selected') || empEl.value || '')
+                : '';
+
+            const rebuild = async (selectedEmpValue) => {
+                const deptId = deptEl.value ? Number(deptEl.value) : null;
+
+                if (employeesCatalog.length > 0) {
+                    const list = deptId
+                        ? employeesCatalog.filter(e => Number(getDeptId(e)) === deptId)
+                        : employeesCatalog;
+                    fillSelect(empEl, list, defaultText, selectedEmpValue);
+                    return;
+                }
+
+                try {
+                    const url = deptId
+                        ? `${employeesUrl}?departmentId=${encodeURIComponent(deptId)}`
+                        : employeesUrl;
+                    const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                    if (!res.ok) return;
+                    const list = await res.json();
+                    fillSelect(empEl, Array.isArray(list) ? list : [], defaultText, selectedEmpValue);
+                } catch (err) {
+                    console.error('Failed to load employees:', err);
+                }
+            };
+
+            deptEl.addEventListener('change', () => rebuild(''));
+            rebuild(initialSelected);
+        };
+
+        bindDepartmentEmployees('filterDeptSelect', 'filterEmpSelect', true);
+        bindDepartmentEmployees('createDeptSelect', 'createEmpSelect', false);
+    })();
+</script>

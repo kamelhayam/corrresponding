@@ -1,98 +1,265 @@
 ﻿@model Domain.Entities.Correspondence
 @using Domain.Entities
 @using Domain.Enums
+@using System.Globalization
+@using Web.Controllers
+
 @{
+    var supportedLangs = new[] { "ar", "en", "fr" };
+    var langParam = Context.Request.Query["lang"].ToString().ToLowerInvariant();
+    var cookieLang = Context.Request.Cookies["AppLang"]?.ToLowerInvariant();
+    var cultureLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+
+    var activeLang =
+        supportedLangs.Contains(langParam) ? langParam :
+        supportedLangs.Contains(cookieLang ?? "") ? cookieLang! :
+        supportedLangs.Contains(cultureLang) ? cultureLang : "ar";
+
+    var isRtl = activeLang == "ar";
     var orgs = ViewBag.Organizations as IEnumerable<ExternalOrganization> ?? Enumerable.Empty<ExternalOrganization>();
-    ViewData["Title"] = "إنشاء مسودة صادر خارجي";
+    var departments = ViewBag.Departments as IEnumerable<DepartmentDropdownItem> ?? Enumerable.Empty<DepartmentDropdownItem>();
+    var employees = ViewBag.Employees as IEnumerable<EmployeeDropdownItem> ?? Enumerable.Empty<EmployeeDropdownItem>();
+    var scopeType = "Outgoing";
+
+    ViewData["Title"] = isRtl ? "إنشاء مسودة صادر خارجي" : "Create Outgoing Draft";
+    ViewData["CaptureScope"] = "Outgoing";
+    ViewData["FileInputId"] = "outgoingFiles";
+    ViewData["FilePrefix"] = "outgoing_scan_page_";
 }
 
-<div class="dip-card p-3 p-md-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-4 border-bottom">
-        <div>
-            <h5 class="mb-1 fw-bold">@ViewData["Title"]</h5>
-            <div class="text-muted small">يُمنح الرقم الرسمي للصادر الخارجي تلقائيًا عند الاعتماد النهائي والتصدير</div>
-        </div>
-        <a asp-action="Index" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-right me-1"></i>رجوع للسجل
-        </a>
+<div class="dip-card p-3 mb-3" data-scan-scope="@scopeType">
+    <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+        <h6 class="fw-bold mb-0">
+            <i class="bi bi-upc-scan me-1"></i>
+            @(isRtl ? $"مسح واستلام ({scopeType})" : $"Scan & Receive ({scopeType})")
+        </h6>
+        <span class="badge bg-light text-dark border">@scopeType</span>
     </div>
 
-    <form asp-action="CreateOutgoingDraft" method="post" class="row g-3">
-        @Html.AntiForgeryToken()
-        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="input-group input-group-sm mb-2">
+        <span class="input-group-text"><i class="bi bi-qr-code"></i></span>
+        <input type="text"
+               class="form-control scan-code-input"
+               placeholder="@(isRtl ? "امسح الباركود أو QR أو اكتب الكود واضغط Enter..." : "Scan Barcode/QR or enter code and press Enter...")"
+               autocomplete="off" />
+        <button type="button" class="btn btn-primary scan-lookup-btn">
+            @(isRtl ? "بحث" : "Lookup")
+        </button>
+    </div>
 
-        <div class="col-md-4">
-            <label asp-for="DocumentType" class="form-label fw-semibold">نوع الوثيقة الدبلوماسية</label>
-            <select asp-for="DocumentType" class="form-select" asp-items="Html.GetEnumSelectList<DiplomaticDocumentType>()"></select>
-        </div>
-
-        <div class="col-md-4">
-            <label asp-for="Classification" class="form-label fw-semibold">درجة السرية</label>
-            <select asp-for="Classification" class="form-select" asp-items="Html.GetEnumSelectList<SecurityClassification>()"></select>
-        </div>
-
-        <div class="col-md-4">
-            <label asp-for="Priority" class="form-label fw-semibold">الأولوية</label>
-            <select asp-for="Priority" class="form-select" asp-items="Html.GetEnumSelectList<PriorityLevel>()"></select>
-        </div>
-
-        <div class="col-md-6">
-            <label asp-for="ExternalOrganizationId" class="form-label fw-semibold">الجهة الخارجية الرئيسية</label>
-            <select asp-for="ExternalOrganizationId" class="form-select">
-                <option value="">-- اختر الجهة الرئيسية --</option>
-                @foreach (var org in orgs)
-                {
-                    <option value="@org.Id">
-                        @org.NameAr @(string.IsNullOrWhiteSpace(org.NameEn) ? "" : $"({org.NameEn})")
-                    </option>
-                }
-            </select>
-        </div>
-
-        <div class="col-md-6">
-            <label for="copyToOrgIds" class="form-label fw-semibold">الجهات المرسل إليها صورة (CC)</label>
-            <select id="copyToOrgIds" name="copyToOrgIds" class="form-select" multiple size="3">
-                @foreach (var org in orgs)
-                {
-                    <option value="@org.Id">
-                        @org.NameAr @(string.IsNullOrWhiteSpace(org.NameEn) ? "" : $"({org.NameEn})")
-                    </option>
-                }
-            </select>
-            <div class="form-text">يمكن اختيار أكثر من جهة باستخدام Ctrl أو Cmd</div>
-        </div>
-
-        <div class="col-12">
-            <label asp-for="SubjectAr" class="form-label fw-semibold">الموضوع (عربي)</label>
-            <input asp-for="SubjectAr" class="form-control" required />
-            <span asp-validation-for="SubjectAr" class="text-danger"></span>
-        </div>
-
-        <div class="col-md-6">
-            <label asp-for="SubjectEn" class="form-label fw-semibold">الموضوع (إنجليزي)</label>
-            <input asp-for="SubjectEn" class="form-control" />
-        </div>
-
-        <div class="col-md-6">
-            <label asp-for="SubjectFr" class="form-label fw-semibold">الموضوع (فرنسي)</label>
-            <input asp-for="SubjectFr" class="form-control" />
-        </div>
-
-        <div class="col-md-6">
-            <label asp-for="OriginDepartmentId" class="form-label fw-semibold">الإدارة المصدرة (رقم الإدارة)</label>
-            <input asp-for="OriginDepartmentId" type="number" class="form-control" />
-        </div>
-
-        <div class="col-md-6">
-            <label asp-for="DueDate" class="form-label fw-semibold">تاريخ الاستحقاق / الإرسال المستهدف</label>
-            <input asp-for="DueDate" type="date" class="form-control" />
-        </div>
-
-        <div class="col-12 d-flex flex-wrap gap-2 pt-2">
-            <button type="submit" class="btn btn-primary">
-                <i class="bi bi-save me-1"></i>حفظ كمسودة صادر
-            </button>
-            <a asp-action="Index" class="btn btn-secondary">إلغاء</a>
-        </div>
-    </form>
+    <div class="scan-result-box small d-none border rounded p-2 bg-light"></div>
 </div>
+
+<div class="row g-3">
+    <div class="col-12">
+        <div class="dip-card p-3 p-md-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-4 border-bottom">
+                <div>
+                    <h5 class="mb-1 fw-bold">@ViewData["Title"]</h5>
+                    <div class="text-muted small">
+                        @(isRtl
+                                                ? "يُمنح الرقم الرسمي للصادر الخارجي تلقائيًا عند الاعتماد النهائي والتصدير"
+                                                : "Official outgoing reference number is assigned automatically upon final approval and dispatch")
+                    </div>
+                </div>
+                <a asp-action="Index" class="btn btn-outline-secondary">
+                    <i class="bi @(isRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>
+                    @(isRtl ? "رجوع للسجل" : "Back to List")
+                </a>
+            </div>
+
+            <form asp-action="CreateOutgoingDraft" method="post" enctype="multipart/form-data" class="row g-3">
+                @Html.AntiForgeryToken()
+                <div asp-validation-summary="All" class="text-danger small"></div>
+
+                <div class="col-md-4">
+                    <label asp-for="DocumentType" class="form-label fw-semibold">
+                        @(isRtl ? "نوع الوثيقة الدبلوماسية" : "Diplomatic Document Type")
+                    </label>
+                    <select asp-for="DocumentType"
+                            class="form-select"
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث عن نوع الوثيقة..." : "Search document type...")"
+                            asp-items="Html.GetEnumSelectList<DiplomaticDocumentType>()"></select>
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="Classification" class="form-label fw-semibold">
+                        @(isRtl ? "درجة السرية" : "Security Classification")
+                    </label>
+                    <select asp-for="Classification"
+                            class="form-select"
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث عن درجة السرية..." : "Search classification...")"
+                            asp-items="Html.GetEnumSelectList<SecurityClassification>()"></select>
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="Priority" class="form-label fw-semibold">
+                        @(isRtl ? "الأولوية" : "Priority")
+                    </label>
+                    <select asp-for="Priority"
+                            class="form-select"
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث عن الأولوية..." : "Search priority...")"
+                            asp-items="Html.GetEnumSelectList<PriorityLevel>()"></select>
+                </div>
+
+                <div class="col-md-6">
+                    <label asp-for="ExternalOrganizationId" class="form-label fw-semibold">
+                        @(isRtl ? "الجهة الخارجية الرئيسية" : "Primary External Organization")
+                    </label>
+                    <select asp-for="ExternalOrganizationId"
+                            class="form-select"
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث عن الجهة الرئيسية..." : "Search organization...")">
+                        <option value="">@(isRtl ? "-- اختر الجهة الرئيسية --" : "-- Select Organization --")</option>
+                        @foreach (var org in orgs)
+                        {
+                            <option value="@org.Id">
+                                @org.NameAr @(string.IsNullOrWhiteSpace(org.NameEn) ? "" : $"({org.NameEn})")
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-6">
+                    <label for="copyToOrgIds" class="form-label fw-semibold">
+                        @(isRtl ? "الجهات المرسل إليها صورة (CC)" : "CC Organizations")
+                    </label>
+                    <select id="copyToOrgIds"
+                            name="copyToOrgIds"
+                            class="form-select"
+                            multiple
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث واختر جهات الصورة (CC)..." : "Search and select CC organizations...")">
+                        @foreach (var org in orgs)
+                        {
+                            <option value="@org.Id">
+                                @org.NameAr @(string.IsNullOrWhiteSpace(org.NameEn) ? "" : $"({org.NameEn})")
+                            </option>
+                        }
+                    </select>
+                    <div class="form-text">
+                        @(isRtl ? "اكتب للبحث أو اضغط لإزالة الجهات المختارة" : "Type to search or click to remove selected organizations")
+                    </div>
+                </div>
+
+                <div class="col-12">
+                    <label asp-for="SubjectAr" class="form-label fw-semibold">
+                        @(isRtl ? "الموضوع (عربي)" : "Subject (Arabic)")
+                    </label>
+                    <input asp-for="SubjectAr" class="form-control" required />
+                    <span asp-validation-for="SubjectAr" class="text-danger small"></span>
+                </div>
+
+                <div class="col-md-6">
+                    <label asp-for="SubjectEn" class="form-label fw-semibold">
+                        @(isRtl ? "الموضوع (إنجليزي)" : "Subject (English)")
+                    </label>
+                    <input asp-for="SubjectEn" class="form-control" />
+                </div>
+
+                <div class="col-md-6">
+                    <label asp-for="SubjectFr" class="form-label fw-semibold">
+                        @(isRtl ? "الموضوع (فرنسي)" : "Subject (French)")
+                    </label>
+                    <input asp-for="SubjectFr" class="form-control" />
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="OriginDepartmentId" class="form-label fw-semibold">
+                        @(isRtl ? "الإدارة المصدرة" : "Origin Department")
+                    </label>
+                    <select asp-for="OriginDepartmentId"
+                            id="OriginDepartmentId"
+                            class="form-select"
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث واختر الإدارة..." : "Search and select department...")">
+                        <option value="">@(isRtl ? "-- اختر الإدارة --" : "-- Select Department --")</option>
+                        @foreach (var dept in departments)
+                        {
+                            <option value="@dept.DeptId">@dept.DeptName</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="CurrentAssignedEmpCode" class="form-label fw-semibold">
+                        @(isRtl ? "الموظف المسؤول" : "Assigned Employee")
+                    </label>
+                    <select asp-for="CurrentAssignedEmpCode"
+                            id="CurrentAssignedEmpCode"
+                            class="form-select"
+                            data-searchable="true"
+                            data-placeholder="@(isRtl ? "ابحث واختر الموظف..." : "Search and select employee...")">
+                        <option value="">@(isRtl ? "-- اختر الموظف --" : "-- Select Employee --")</option>
+                        @foreach (var emp in employees)
+                        {
+                            <option value="@emp.EmpCode" data-dept-id="@emp.DepartmentId">
+                                @emp.FullNameAr (@emp.EmpCode)
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="DueDate" class="form-label fw-semibold">
+                        @(isRtl ? "تاريخ الاستحقاق / الإرسال المستهدف" : "Due / Target Dispatch Date")
+                    </label>
+                    <input asp-for="DueDate" type="date" class="form-control" />
+                </div>
+                <div class="col-12">
+                    <label for="initialInstructions" class="form-label">المحتوى</label>
+                    <textarea asp-for="BodyHtml" id="BodyHtml" rows="2" class="form-control"></textarea>
+                </div>
+                <partial name="_DocumentTemplatePicker"
+                         view-data='@new ViewDataDictionary(ViewData) { ["IsRtl"] = isRtl, ["BodyTargetId"] = "BodyHtml" }' />
+                <partial name="_AttachmentCameraCapture" view-data="ViewData" />
+           
+                <div class="col-12 d-flex flex-wrap gap-2 pt-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-save me-1"></i>
+                        @(isRtl ? "حفظ كمسودة صادر" : "Save Outgoing Draft")
+                    </button>
+                    <a asp-action="Index" class="btn btn-secondary">
+                        @(isRtl ? "إلغاء" : "Cancel")
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/correspondence-details.js" asp-append-version="true"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof window.initSearchableDropdowns === 'function') {
+                window.initSearchableDropdowns(document);
+            }
+
+            if (typeof initCorrespondenceScanModules === 'function') {
+                initCorrespondenceScanModules();
+            }
+
+            if (typeof initAllCameraAttachmentCaptures === 'function') {
+                initAllCameraAttachmentCaptures(document);
+            } else if (typeof initCameraAttachmentCapture === 'function') {
+                initCameraAttachmentCapture({
+                    fileInputId: 'outgoingFiles',
+                    startBtnId: 'btnStartCamera_Outgoing',
+                    captureBtnId: 'btnCapturePhoto_Outgoing',
+                    stopBtnId: 'btnStopCamera_Outgoing',
+                    previewWrapperId: 'cameraPreviewWrapper_Outgoing',
+                    videoId: 'cameraVideo_Outgoing',
+                    canvasId: 'cameraCanvas_Outgoing',
+                    pagesListId: 'capturedPagesList_Outgoing',
+                    filePrefix: 'outgoing_scan_page_',
+                    lang: '@activeLang'
+                });
+            }
+        });
+    </script>
+}

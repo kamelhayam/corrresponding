@@ -1,0 +1,148 @@
+﻿@using Domain.Entities
+@model Correspondence?
+@{
+    Layout = null;
+    var status = (ViewBag.VerifyStatus as string) ?? "notFound";
+    var isValid = status == "valid";
+    var refNo = Model?.ReferenceNumber ?? $"#{ViewContext.RouteData.Values["id"]}";
+    var issuerName = ViewBag.IssuerName as string ?? "—";
+    var fingerprint = ViewBag.Fingerprint as string ?? "—";
+    var sealedCount = ViewBag.SealedAttachmentsCount as int?;
+    var detailsUrl = ViewBag.DetailsUrl as string ?? "#";
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>التحقق من مذكرة · مراسلات</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Tahoma, Arial, sans-serif;
+            background: #f4f6f9;
+            color: #0f172a;
+        }
+
+        .wrap {
+            max-width: 620px;
+            margin: 24px auto;
+            padding: 0 16px;
+        }
+
+        .card {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-top: 4px solid @(isValid ? "#16a34a" : "#dc2626");
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .head {
+            padding: 28px 24px;
+            text-align: center;
+        }
+
+        .title {
+            margin: 12px 0 6px;
+            font-size: 24px;
+            font-weight: 700;
+            color: @(isValid ? "#15803d" : "#b91c1c");
+        }
+
+        .muted {
+            color: #64748b;
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        dl {
+            margin: 0;
+            border-top: 1px solid #e2e8f0;
+            font-size: 14px;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: 140px 1fr;
+            gap: 12px;
+            padding: 12px 24px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        dt {
+            color: #64748b;
+        }
+
+        dd {
+            margin: 0;
+            font-weight: 600;
+        }
+
+        .mono {
+            font-family: Consolas, monospace;
+            direction: ltr;
+            text-align: right;
+        }
+
+        .foot {
+            padding: 18px 24px;
+            background: #f8fafc;
+            font-size: 13px;
+            color: #475569;
+        }
+
+        .btn {
+            display: inline-block;
+            margin-top: 12px;
+            padding: 10px 18px;
+            background: #0f172a;
+            color: #fff;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <main class="wrap">
+        <section class="card">
+            <div class="head">
+                <div class="title">@(isValid ? "مذكرة صحيحة" : status == "invalid" ? "فشل التحقق" : "رمز غير معروف")</div>
+                <p class="muted">
+                    @(isValid
+                                        ? "هذه المذكرة صادرة من النظام، ومحتواها وتوقيعاتها لم تتغيّر."
+                                        : status == "invalid"
+                                        ? "رمز التحقق غير مطابق أو منتهي الصلاحية."
+                                        : "تعذّر التحقق من صحة هذا الرمز أو المذكرة غير موجودة.")
+                </p>
+            </div>
+            @if (Model != null && isValid)
+            {
+                <dl>
+                    <div class="row"><dt>الرقم الصادر</dt><dd class="mono">@refNo</dd></div>
+                    <div class="row"><dt>أصدرها</dt><dd>@issuerName</dd></div>
+                    <div class="row"><dt>تاريخ الإصدار</dt><dd class="mono">@Model.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</dd></div>
+                    <div class="row"><dt>الحالة</dt><dd>@Model.Status</dd></div>
+                    <div class="row"><dt>الجهة</dt><dd>المنظمة العربية للتنمية الإدارية</dd></div>
+                    @if (sealedCount.HasValue)
+                    {
+                        <div class="row"><dt>الملفات المشمولة بالختم</dt><dd>@sealedCount.Value</dd></div>
+                    }
+                    <div class="row"><dt>بصمة المستند</dt><dd class="mono">@fingerprint</dd></div>
+                </dl>
+            }
+            <div class="foot">
+                <div>طابِق الرقم الصادر وبصمة المستند مع ما هو مطبوع على النسخة التي بين يديك.</div>
+                <div>محتوى المذكرة لا يظهر إلا لأطرافها بعد تسجيل الدخول.</div>
+                @if (Model != null && isValid)
+                {
+                    <a class="btn" href="@detailsUrl">فتح المذكرة</a>
+                }
+            </div>
+        </section>
+    </main>
+</body>
+</html>
